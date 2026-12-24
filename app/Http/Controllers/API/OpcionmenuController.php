@@ -28,6 +28,7 @@ class OpcionmenuController extends Controller
      */
     public function store(Request $request)
     {
+        $this->protegerPermisos($request->input('ruta'));
         $obj = Opcionmenu::create($request->all());
         return response()->json($obj);
     }
@@ -53,7 +54,11 @@ class OpcionmenuController extends Controller
      */
     public function update($id,Request $request)
     {
-        $obj = Opcionmenu::find($id);
+        $obj = Opcionmenu::findOrFail($id);
+        if ($request->has('ruta') && $request->input('ruta') !== $obj->ruta) {
+            abort_if(array_key_exists($obj->ruta, config('permisos')), 422, 'No se puede cambiar la ruta: de ella depende un permiso.');
+            $this->protegerPermisos($request->input('ruta'));
+        }
         $obj->update($request->all());
         return response()->json($obj);
     }
@@ -68,10 +73,17 @@ class OpcionmenuController extends Controller
     {
         $obj = Opcionmenu::find($id);
         if(!empty($obj)){
+            abort_if(array_key_exists($obj->ruta, config('permisos')), 422, 'No se puede borrar: de esta opción depende un permiso.');
             $obj->delete();
             return response()->json($obj);
         }
 
         return response()->json('No encontrado');
+    }
+
+    private function protegerPermisos($ruta)
+    {
+        $repetida = array_key_exists((string) $ruta, config('permisos')) && Opcionmenu::where('ruta', $ruta)->exists();
+        abort_if($repetida, 422, 'Ya existe una opción para ese permiso.');
     }
 }

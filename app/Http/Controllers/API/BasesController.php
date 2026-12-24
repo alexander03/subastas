@@ -29,6 +29,7 @@ class BasesController extends Controller
      */
     public function store(Request $request)
     {
+        abort_unless($request->user()->esPropioOPuede($request->input('usuario_id'), 'procesos'), 403, 'No puede registrar bases de otro usuario.');
         $obj = Bases::create($request->all());
         return response()->json($obj);
     }

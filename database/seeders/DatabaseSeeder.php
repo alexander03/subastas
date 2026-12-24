@@ -18,5 +18,6 @@ class DatabaseSeeder extends Seeder
         $this->call(GrupomenuSeeder::class);
         $this->call(OpcionmenuSeeder::class);
         $this->call(AccesoSeeder::class);
+        $this->call(PermisoSeeder::class);
     }
 }

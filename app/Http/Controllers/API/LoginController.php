@@ -20,11 +20,13 @@ class LoginController extends Controller
         if(Auth::attempt($request->only('email','password'))){
             //$data = Auth::login($request->user(), true);
             $user = $request->user();
+            $permisos = $user->permisos();
             $user->tipousuario = new TipousuarioResource($user->tipousuario);
             $accesos = Acceso::getByTipousuario($user->tipousuario_id)->get();
             $lista = AccesoResource::collection($accesos);
             $user->distrito = new DistritoResource($user->distrito);
             $user->accesos = $lista;
+            $user->permisos = $permisos;
             return response()->json([
                 'status' => true,
                 'token' => $request->user()->createToken($request->email)->plainTextToken,
@@ -53,10 +55,12 @@ class LoginController extends Controller
 
     public function authenticate(Request $request){
         $user = $request->user();
+        $permisos = $user->permisos();
         $user->tipousuario = new TipousuarioResource($user->tipousuario);
         $accesos = Acceso::getByTipousuario($user->tipousuario_id)->get();
         $lista = AccesoResource::collection($accesos);
         $user->accesos = $lista;
+        $user->permisos = $permisos;
         $user->distrito = new DistritoResource($user->distrito);
         return response()->json($user);
     }

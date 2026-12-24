@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tipousuario;
 use App\Models\Acceso;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use App\Http\Resources\TipousuarioResource;
 
 class TipousuarioController extends Controller
@@ -54,7 +55,8 @@ class TipousuarioController extends Controller
      */
     public function update($id,Request $request)
     {
-        $obj = Tipousuario::find($id);
+        $obj = Tipousuario::findOrFail($id);
+        abort_unless($request->user()->puedeAsignarAccesos($obj->id), 403, 'No puede modificar ese tipo de usuario.');
         $obj->update($request->all());
         return response()->json($obj);
     }
@@ -69,6 +71,8 @@ class TipousuarioController extends Controller
     {
         $obj = Tipousuario::find($id);
         if(!empty($obj)){
+            abort_if($obj->es_administrador || $obj->es_registro, 422, 'Este tipo de usuario es del sistema y no se puede borrar.');
+            abort_unless(request()->user()->puedeGestionarTipo($obj->id), 403, 'No puede borrar ese tipo de usuario.');
             $obj->delete();
             return response()->json($obj);
         }
@@ -76,26 +80,30 @@ class TipousuarioController extends Controller
         return response()->json('No encontrado');
     }
 
+    /**
+     * Reemplaza los accesos (permisos) de un tipo de usuario.
+     * "accesos" es la lista de opcionmenu_id, como arreglo o como texto JSON.
+     */
     public function acceso(Request $request)
     {
-        $request->validate([
-            'id' => 'required|integer',
-            'accesos' => 'required',
+        if (is_string($request->input('accesos'))) {
+            $request->merge(['accesos' => json_decode($request->input('accesos'), true)]);
+        }
+        $data = $request->validate([
+            'id' => 'required|integer|exists:tipousuarios,id,deleted_at,NULL',
+            'accesos' => 'present|array',
+            'accesos.*' => 'integer|distinct|exists:opcionmenus,id',
         ]);
-        $obj = Tipousuario::find($request->input('id'));
-        $lista = Acceso::where('tipousuario_id','=',$obj->id)->get();
-        if(count($lista)>0){
-            foreach($lista as $k){
-                $k->delete();
+        $obj = Tipousuario::findOrFail($data['id']);
+        abort_unless($request->user()->puedeAsignarAccesos($obj->id, $data['accesos']), 403, 'No puede asignar esos permisos.');
+
+        DB::transaction(function () use ($obj, $data) {
+            Acceso::where('tipousuario_id', $obj->id)->delete();
+            foreach ($data['accesos'] as $opcionId) {
+                Acceso::create(['tipousuario_id' => $obj->id, 'opcionmenu_id' => $opcionId]);
             }
-        }
-        $accesos = json_decode($request->input('accesos'));
-        foreach($accesos as $k){
-            $acceso = new Acceso();
-            $acceso->tipousuario_id = $obj->id;
-            $acceso->opcionmenu_id = $k;
-            $acceso->save();
-        }
+        });
+
         return response()->json($obj);
     }
 }

@@ -23,6 +23,11 @@ class BidController extends Controller
 
     public function store(Request $request)
     {
+        // Solo se puja en nombre propio
+        if ((int) $request->input('user_id') !== (int) $request->user()->id) {
+            return response()->json(['message' => 'No puede pujar en nombre de otro usuario.'], 403);
+        }
+
         $bien = Bien::find($request->input('bien_id'));
         if($bien->situacion=='E'){//inicio subasta del bien
             $data = $request->validate([

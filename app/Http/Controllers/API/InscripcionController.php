@@ -81,6 +81,10 @@ class InscripcionController extends Controller
             'image' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ]);
 
+        if (!$request->user()->esPropioOPuede($request->input('usuario_id'), 'subastas')) {
+            return response()->json(['message' => 'No puede inscribir a otro usuario.'], 403);
+        }
+
         $bienInscrito = Bien::find($request->bien_id);
         if (is_null($bienInscrito)) {
             return response()->json(['message' => 'El bien indicado no existe.'], 404);
@@ -185,6 +189,9 @@ class InscripcionController extends Controller
         if (is_null($inscripcion)) {
             return response()->json(['message' => 'La inscripción indicada no existe.'], 404);
         }
+        if (!request()->user()->esPropioOPuede($inscripcion->usuario_id, 'subastas')) {
+            return response()->json(['message' => 'No tiene permiso sobre esta inscripción.'], 403);
+        }
 
         if ($inscripcion->situacion !== 'P') {
             return response()->json(['message' => 'Solo se puede notificar una inscripción pendiente de aprobación.'], 422);
@@ -285,7 +292,20 @@ class InscripcionController extends Controller
             'notificar' => 'nullable|boolean',
         ]);
 
-        $obj = Inscripcion::find($id);
+        $obj = Inscripcion::findOrFail($id);
+
+        // El participante solo toca su inscripción y no puede aprobarla ni reasignarla
+        if (!$request->user()->tienePermiso('subastas')) {
+            if (!$request->user()->esPropioOPuede($obj->usuario_id, 'subastas')) {
+                return response()->json(['message' => 'No tiene permiso sobre esta inscripción.'], 403);
+            }
+            foreach (['situacion', 'usuario_id', 'bien_id'] as $campo) {
+                if ($request->filled($campo) && (string) $request->input($campo) !== (string) $obj->$campo) {
+                    return response()->json(['message' => "No tiene permiso para cambiar el campo $campo."], 403);
+                }
+            }
+        }
+
         $teniaVoucher = $obj->getMedia('images')->isNotEmpty();
 
         // No se puede aprobar una inscripción sin voucher de pago
@@ -327,6 +347,10 @@ class InscripcionController extends Controller
     {
         $obj = Inscripcion::find($id);
         if (!empty($obj)) {
+            $usuario = request()->user();
+            if (!$usuario->tienePermiso('subastas') && ((int) $usuario->id !== (int) $obj->usuario_id || $obj->situacion !== 'P')) {
+                return response()->json(['message' => 'No tiene permiso para borrar esta inscripción.'], 403);
+            }
             $obj->delete();
             return response()->json($obj);
         }

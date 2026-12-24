@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\DepartamentoResource;
 use App\Http\Resources\DistritoResource;
 use App\Models\User;
+use App\Models\Tipousuario;
 use Illuminate\Http\Request;
 use App\Http\Resources\UsuarioResource;
 
@@ -20,6 +21,27 @@ class UsuarioController extends Controller
     {
         $lista = UsuarioResource::collection((User::latest()->paginate()));
         return response()->json($lista);
+    }
+
+    private function exigirPoderSobreTipo($autor, $tipousuarioId)
+    {
+        abort_unless($autor->puedeGestionarTipo($tipousuarioId), 403, 'Ese tipo de usuario tiene permisos que usted no tiene.');
+    }
+
+    /**
+     * El registro es público: solo quien gestiona usuarios elige el tipo.
+     */
+    private function datosRegistro(Request $request)
+    {
+        $datos = $request->all();
+        $autor = auth('sanctum')->user();
+        if (!$autor || !$autor->tienePermiso('usuario') || empty($datos['tipousuario_id'])) {
+            $datos['tipousuario_id'] = Tipousuario::where('es_registro', true)->value('id');
+        } else {
+            $this->exigirPoderSobreTipo($autor, $datos['tipousuario_id']);
+        }
+
+        return $datos;
     }
 
     /**
@@ -43,7 +65,7 @@ class UsuarioController extends Controller
             'password' => 'required|string',
             'tipousuario_id' => 'nullable|integer',
         ]);
-        $obj = User::create($request->all());
+        $obj = User::create($this->datosRegistro($request));
         $obj = new UsuarioResource($obj);
         return response()->json($obj);
     }
@@ -63,7 +85,7 @@ class UsuarioController extends Controller
             'password' => 'required|string',
             'tipousuario_id' => 'nullable|integer',
         ]);
-        $obj = User::create($request->all());
+        $obj = User::create($this->datosRegistro($request));
         $obj = new UsuarioResource($obj);
         return response()->json($obj);
     }
@@ -76,6 +98,7 @@ class UsuarioController extends Controller
      */
     public function show($id)
     {
+        abort_unless(request()->user()->esPropioOPuede($id, 'usuario'), 403, 'No tiene permiso para ver este usuario.');
         $obj = User::find($id);
         return new UsuarioResource($obj);
     }
@@ -89,8 +112,23 @@ class UsuarioController extends Controller
      */
     public function update($id,Request $request)
     {
-        $obj = User::find($id);
-        $obj->update($request->all());
+        $autor = $request->user();
+        abort_unless($autor->esPropioOPuede($id, 'usuario'), 403, 'No tiene permiso para modificar este usuario.');
+        $obj = User::findOrFail($id);
+
+        // El tipo propio no se cambia; el de otros, con permiso
+        $datos = $request->all();
+        $propio = (int) $autor->id === (int) $obj->id;
+        if (!$propio) {
+            $this->exigirPoderSobreTipo($autor, $obj->tipousuario_id);
+        }
+        if (!$autor->esAdmin() && ($propio || !$autor->tienePermiso('usuario'))) {
+            unset($datos['tipousuario_id']);
+        }
+        if (isset($datos['tipousuario_id'])) {
+            $this->exigirPoderSobreTipo($autor, $datos['tipousuario_id']);
+        }
+        $obj->update($datos);
         $obj = new UsuarioResource($obj);
         return response()->json($obj);
     }
@@ -105,6 +143,7 @@ class UsuarioController extends Controller
     {
         $obj = User::find($id);
         if(!empty($obj)){
+            $this->exigirPoderSobreTipo(request()->user(), $obj->tipousuario_id);
             $obj->delete();
             return response()->json($obj);
         }

@@ -31,7 +31,12 @@ class AccesoController extends Controller
      */
     public function store(Request $request)
     {
-        $obj = Acceso::create($request->all());
+        $data = $request->validate([
+            'tipousuario_id' => 'required|integer|exists:tipousuarios,id,deleted_at,NULL',
+            'opcionmenu_id' => 'required|integer|exists:opcionmenus,id',
+        ]);
+        $this->autorizar($request, $data['tipousuario_id'], $data['opcionmenu_id']);
+        $obj = Acceso::create($data);
         return response()->json($obj);
     }
 
@@ -56,8 +61,15 @@ class AccesoController extends Controller
      */
     public function update($id,Request $request)
     {
-        $obj = Acceso::find($id);
-        $obj->update($request->all());
+        $obj = Acceso::findOrFail($id);
+        $data = $request->validate([
+            'tipousuario_id' => 'nullable|integer|exists:tipousuarios,id,deleted_at,NULL',
+            'opcionmenu_id' => 'nullable|integer|exists:opcionmenus,id',
+        ]);
+        $data = array_filter($data);
+        $this->autorizar($request, $obj->tipousuario_id, $obj->opcionmenu_id);
+        $this->autorizar($request, $data['tipousuario_id'] ?? $obj->tipousuario_id, $data['opcionmenu_id'] ?? $obj->opcionmenu_id);
+        $obj->update($data);
         return response()->json($obj);
     }
 
@@ -71,10 +83,16 @@ class AccesoController extends Controller
     {
         $obj = Acceso::find($id);
         if(!empty($obj)){
+            $this->autorizar(request(), $obj->tipousuario_id, $obj->opcionmenu_id);
             $obj->delete();
             return response()->json('Eliminado correctamente');
         }
 
         return response()->json('No encontrado');
+    }
+
+    private function autorizar(Request $request, $tipousuarioId, $opcionId)
+    {
+        abort_unless($request->user()->puedeAsignarAccesos($tipousuarioId, [$opcionId]), 403, 'No puede asignar ese permiso.');
     }
 }

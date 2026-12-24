@@ -24,6 +24,7 @@ use App\Http\Controllers\BidController;
 use App\Http\Controllers\API\SliderController;
 use App\Http\Controllers\API\EmpresaController;
 use App\Http\Controllers\API\AccesoSubastaController;
+use App\Http\Controllers\API\PermisoController;
 /*
 |--------------------------------------------------------------------------
 | API Routes
@@ -44,40 +45,68 @@ Route::post('login', [LoginController::class, 'login']);
 
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('authenticate',[LoginController::class,'authenticate']);
-    Route::apiResource('categoria', CategoriaController::class);
-    Route::apiResource('tipousuario', TipousuarioController::class);
-    Route::apiResource('producto', ProductoController::class);
-    Route::post('actualizar-producto/{producto}',[ProductoController::class,'actualizar']);
-    Route::apiResource('grupomenu', GrupomenuController::class);
-    Route::apiResource('opcionmenu', OpcionmenuController::class);
-    Route::apiResource('acceso', AccesoController::class);
-    Route::post('tipousuario/acceso',[TipousuarioController::class,'acceso']);
     Route::post('logout', [LoginController::class, 'logout']);
 
-    Route::apiResource('proceso', ProcesoController::class);
-    Route::apiResource('bien', BienController::class);
-    Route::post('bien/empezarSubasta', [BienController::class,'empezarSubasta'])->name('bien.empezarSubasta');
-    Route::post('bien/empezarSubastaManual', [BienController::class,'empezarSubastaManual'])->name('bien.empezarSubastaManual');
-    Route::post('bien/finalizarSubastaManual', [BienController::class,'finalizarSubastaManual'])->name('bien.finalizarSubastaManual');
-    Route::post('bien/contadorSubastaManual', [BienController::class,'contadorSubastaManual'])->name('bien.contadorSubastaManual');
-    Route::apiResource('etapa', EtapaController::class);
-    Route::post('proceso/store2', [ProcesoController::class,'store2'])->name('proceso.store2');
-    Route::post('proceso/update2', [ProcesoController::class,'update2'])->name('proceso.update2');
+    // Lectura: cualquier usuario autenticado. Escritura: según permiso (config/permisos.php)
+    $recursos = [
+        'categoria' => [CategoriaController::class, 'categorias'],
+        'tipousuario' => [TipousuarioController::class, 'tipousuario'],
+        'producto' => [ProductoController::class, 'productos'],
+        'grupomenu' => [GrupomenuController::class, 'grupomenu'],
+        'opcionmenu' => [OpcionmenuController::class, 'opcionmenu'],
+        'acceso' => [AccesoController::class, 'tipousuario'],
+        'proceso' => [ProcesoController::class, 'procesos'],
+        'bien' => [BienController::class, 'subastas'],
+        'etapa' => [EtapaController::class, 'procesos'],
+        'slider' => [SliderController::class, 'slider'],
+        'empresa' => [EmpresaController::class, 'empresa'],
+    ];
+    foreach ($recursos as $uri => [$controlador, $permiso]) {
+        Route::apiResource($uri, $controlador)->only(['index', 'show']);
+        Route::apiResource($uri, $controlador)->only(['store', 'update', 'destroy'])->middleware("permiso:$permiso");
+    }
+
+    Route::middleware('permiso:productos')->post('actualizar-producto/{producto}',[ProductoController::class,'actualizar']);
+    Route::middleware('permiso:slider')->post('actualizar-slider/{slider}',[SliderController::class,'actualizar']);
+
+    Route::middleware('permiso:tipousuario')->group(function () {
+        Route::post('tipousuario/acceso',[TipousuarioController::class,'acceso']);
+        Route::get('permiso',[PermisoController::class,'index'])->name('permiso.index');
+        Route::get('tipousuario/{id}/permisos',[PermisoController::class,'porTipo'])->name('tipousuario.permisos');
+    });
+
+    Route::middleware('permiso:subastas')->group(function () {
+        Route::post('bien/empezarSubasta', [BienController::class,'empezarSubasta'])->name('bien.empezarSubasta');
+        Route::post('bien/empezarSubastaManual', [BienController::class,'empezarSubastaManual'])->name('bien.empezarSubastaManual');
+        Route::post('bien/finalizarSubastaManual', [BienController::class,'finalizarSubastaManual'])->name('bien.finalizarSubastaManual');
+        Route::post('bien/contadorSubastaManual', [BienController::class,'contadorSubastaManual'])->name('bien.contadorSubastaManual');
+    });
+
+    Route::middleware('permiso:procesos')->group(function () {
+        Route::post('proceso/store2', [ProcesoController::class,'store2'])->name('proceso.store2');
+        Route::post('proceso/update2', [ProcesoController::class,'update2'])->name('proceso.update2');
+        Route::apiResource('bases', BasesController::class)->only(['update', 'destroy']);
+    });
+
+    Route::apiResource('contacto', ContactoController::class)->middleware('permiso:contacto');
+
     Route::post('proceso/obtenerGanadorProceso', [ProcesoController::class,'obtenerGanadorProceso'])->name('proceso.obtenerGanadorProceso');
+    // Propios del participante: el controlador comprueba el dueño
+    Route::apiResource('bases', BasesController::class)->only(['index', 'show', 'store']);
     Route::apiResource('inscripcion', InscripcionController::class);
     Route::post('actualizar-inscripcion/{id}',[InscripcionController::class,'actualizar']);
     Route::post('inscripcion/{id}/notificar',[InscripcionController::class,'notificar'])->middleware('throttle:10,1')->name('inscripcion.notificar');
-    Route::apiResource('bases', BasesController::class);
-
     Route::apiResource('bids', BidController::class);
-
-    Route::apiResource('slider', SliderController::class);
-    Route::post('actualizar-slider/{slider}',[SliderController::class,'actualizar']);
-
-    Route::apiResource('empresa', EmpresaController::class);
-    Route::apiResource('contacto', ContactoController::class);
 });
-Route::apiResource('usuario', UsuarioController::class);
+
+// Registro público (crear usuario). El resto de usuarios requiere token.
+Route::post('usuario', [UsuarioController::class, 'store'])->name('usuario.store');
+Route::middleware(['auth:sanctum'])->group(function () {
+    Route::get('usuario', [UsuarioController::class, 'index'])->middleware('permiso:usuario')->name('usuario.index');
+    Route::get('usuario/{usuario}', [UsuarioController::class, 'show'])->name('usuario.show');
+    Route::match(['put', 'patch'], 'usuario/{usuario}', [UsuarioController::class, 'update'])->name('usuario.update');
+    Route::delete('usuario/{usuario}', [UsuarioController::class, 'destroy'])->middleware('permiso:usuario')->name('usuario.destroy');
+});
 Route::get('subasta/verificarAcceso',[AccesoSubastaController::class,'verificar'])->name('subasta.verificarAcceso');
 Route::get('instrucciones',[AccesoSubastaController::class,'instrucciones'])->name('instrucciones');
 Route::get('distrito',[UbigeoController::class,'distrito']);

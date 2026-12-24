@@ -7,6 +7,7 @@ use App\Models\Proceso;
 use App\Models\Bien;
 use App\Models\Producto;
 use App\Models\Etapa;
+use App\Http\Requests\ProcesoRequest;
 use App\Http\Resources\ProcesoResource;
 use App\Models\Bases;
 use App\Models\User;
@@ -44,7 +45,7 @@ class ProcesoController extends Controller
         return response()->json($obj);
     }
 
-    public function store2(Request $request)
+    public function store2(ProcesoRequest $request)
     {
         $data = json_decode($request->input('data'));
         $bienes = $data->products;
@@ -86,7 +87,7 @@ class ProcesoController extends Controller
         return new ProcesoResource($obj);
     }
 
-    public function update2(Request $request)
+    public function update2(ProcesoRequest $request)
     {
         $id = $request->input('id');
         $obj = Proceso::find($id);

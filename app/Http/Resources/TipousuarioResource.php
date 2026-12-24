@@ -16,6 +16,8 @@ class TipousuarioResource extends JsonResource
     {
         //return parent::toArray($request);
         return ['id' => $this->id,
-        'nombre' => $this->nombre];
+        'nombre' => $this->nombre,
+        'es_administrador' => (bool) $this->es_administrador,
+        'es_registro' => (bool) $this->es_registro];
     }
 }
