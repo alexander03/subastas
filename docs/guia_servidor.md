@@ -23,7 +23,7 @@ export SITIO=$(grep -rl subastas /etc/apache2/sites-enabled/ | head -1)
 echo "carpeta=$VIEJA base=$BASE usuario=$USUARIO sitio=$SITIO"
 ```
 
-**Si algún valor sale vacío, detenerse y consultar.**
+**Si algún valor sale vacío, detenerse y consultar.** Si el vacío es `sitio`, `sudo apache2ctl -S` lista los sitios; se elige el del dominio y se define con `export SITIO=/etc/apache2/sites-enabled/ARCHIVO`.
 
 ## 1. Revisar (solo consulta)
 
