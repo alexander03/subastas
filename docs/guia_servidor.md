@@ -11,15 +11,19 @@ Procedimiento para migrar la instalación actual a contenedores y activar el des
 
 ## 0. Variables
 
-Se completan una vez y los comandos siguientes las usan. Si se abre otra terminal, hay que definirlas de nuevo.
+No hay que completar nada: se toman solas del `.env`. El bloque se pega **desde la carpeta actual del proyecto**, y se repite si se abre otra terminal.
 
 ```bash
-export VIEJA=/ruta/actual/del/proyecto
-export NUEVA=/ruta/de/la/carpeta/nueva
-export BASE=nombre_de_la_base        # DB_DATABASE del .env
-export USUARIO=usuario_mysql         # DB_USERNAME del .env
-export SITIO=/etc/apache2/sites-enabled/sitio.conf   # el que muestre el grep del paso 1
+export VIEJA=$(pwd)
+export NUEVA=/opt/subastas-docker
+valor() { grep "^$1=" $VIEJA/.env | cut -d= -f2- | tr -d "\"'\r"; }
+export BASE=$(valor DB_DATABASE)
+export USUARIO=$(valor DB_USERNAME)
+export SITIO=$(grep -rl subastas /etc/apache2/sites-enabled/ | head -1)
+echo "carpeta=$VIEJA base=$BASE usuario=$USUARIO sitio=$SITIO"
 ```
+
+**Si algún valor sale vacío, detenerse y consultar.**
 
 ## 1. Revisar (solo consulta)
 
@@ -56,6 +60,7 @@ sudo apt update && sudo apt install -y docker.io docker-compose-v2
 sudo usermod -aG docker $USER && newgrp docker   # newgrp abre otra terminal: definir otra vez las variables
 
 # Código y archivos
+sudo mkdir -p $NUEVA && sudo chown $USER: $NUEVA
 git clone https://github.com/alexander03/subastas.git $NUEVA
 cp $VIEJA/.env $NUEVA/.env
 sudo rsync -a $VIEJA/storage/ $NUEVA/storage/
@@ -78,7 +83,7 @@ sudo systemctl restart mysql && sudo ss -ltnp | grep 3306
 Usuario para las redes de Docker, con la misma clave del `.env`:
 
 ```bash
-sudo mysql -e "CREATE USER '$USUARIO'@'172.%' IDENTIFIED BY 'CLAVE_DEL_ENV';
+sudo mysql -e "CREATE USER '$USUARIO'@'172.%' IDENTIFIED BY '$(valor DB_PASSWORD)';
 GRANT ALL PRIVILEGES ON \`$BASE\`.* TO '$USUARIO'@'172.%';"
 ```
 
@@ -126,7 +131,7 @@ ProxyPassReverse /subastas-backend/public/ http://127.0.0.1:8090/
 
 ```bash
 sudo apache2ctl configtest && sudo systemctl reload apache2
-curl -s https://DOMINIO/subastas-backend/public/api/instrucciones | head -c 200; echo
+curl -s https://develop.garzasoft.com/subastas-backend/public/api/instrucciones | head -c 200; echo
 ```
 
 `manual_url` debe conservar `/subastas-backend/public`, las imágenes deben cargar y el login debe funcionar. **Si el prefijo se pierde, volver atrás y reportarlo:** falta ajustar el código.
@@ -179,7 +184,7 @@ En una PC con `gh` y permisos sobre el repositorio, con la llave privada copiada
 gh secret set SSH_HOST -R alexander03/subastas        # pide el valor
 gh secret set SSH_USER -R alexander03/subastas
 gh secret set SSH_KEY  -R alexander03/subastas < despliegue
-gh variable set CARPETA -R alexander03/subastas --body /ruta/de/la/carpeta/nueva
+gh variable set CARPETA -R alexander03/subastas --body /opt/subastas-docker
 gh variable set DESPLIEGUE_ACTIVO -R alexander03/subastas --body true
 rm despliegue
 ```
