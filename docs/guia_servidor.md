@@ -9,11 +9,22 @@ Procedimiento para migrar la instalación actual a contenedores y activar el des
 - [ ] No hay ninguna subasta próxima.
 - [ ] En el servidor no se ejecutan `migrate:fresh`, `migrate:refresh`, `db:seed` ni `docker/probar.sh`.
 
-## 1. Revisar (solo consulta)
+## 0. Variables
 
-Se ejecuta en la carpeta actual del proyecto:
+Se completan una vez y los comandos siguientes las usan. Si se abre otra terminal, hay que definirlas de nuevo.
 
 ```bash
+export VIEJA=/ruta/actual/del/proyecto
+export NUEVA=/ruta/de/la/carpeta/nueva
+export BASE=nombre_de_la_base        # DB_DATABASE del .env
+export USUARIO=usuario_mysql         # DB_USERNAME del .env
+export SITIO=/etc/apache2/sites-enabled/sitio.conf   # el que muestre el grep del paso 1
+```
+
+## 1. Revisar (solo consulta)
+
+```bash
+cd $VIEJA
 pwd; git status -sb; git log --oneline -1
 docker --version; docker compose version
 mysql --version
@@ -28,36 +39,59 @@ Los cambios hechos a mano en el servidor que muestre `git status` se deben guard
 ## 2. Respaldar
 
 ```bash
-mysqldump -u USUARIO -p --single-transaction BASE > ~/subastas_$(date +%F_%H%M).sql
-tar czf ~/subastas_archivos_$(date +%F).tar.gz .env storage public/media
+cd $VIEJA
+mysqldump -u $USUARIO -p --single-transaction $BASE > ~/subastas_$(date +%F_%H%M).sql
+sudo tar czf ~/subastas_archivos_$(date +%F).tar.gz .env storage public/media
+sudo cp $SITIO ~/apache_subastas.conf.bak
+ls -lh ~/subastas_* ~/apache_subastas.conf.bak
 ```
 
 ## 3. Preparar una carpeta nueva
 
 La instalación actual no se modifica, para poder volver atrás.
 
-1. Instalar Docker, si falta, y agregar el usuario de despliegue al grupo `docker`.
-2. Clonar `main` en una carpeta nueva.
-3. Copiar en ella `.env`, `storage/` y `public/media/` de la carpeta actual.
-4. Asignar los permisos: `sudo chown -R 33:33 storage public/media`
+```bash
+# Docker (solo si falta)
+sudo apt update && sudo apt install -y docker.io docker-compose-v2
+sudo usermod -aG docker $USER && newgrp docker   # newgrp abre otra terminal: definir otra vez las variables
+
+# Código y archivos
+git clone https://github.com/alexander03/subastas.git $NUEVA
+cp $VIEJA/.env $NUEVA/.env
+sudo rsync -a $VIEJA/storage/ $NUEVA/storage/
+sudo rsync -a $VIEJA/public/media/ $NUEVA/public/media/
+cd $NUEVA && sudo chown -R 33:33 storage public/media
+```
 
 ## 4. MySQL
 
-El contenedor se conecta por red, por lo que MySQL debe aceptar esa conexión. **El MySQL es compartido: reiniciarlo afecta a los demás proyectos.**
+El contenedor se conecta por red, por lo que MySQL debe aceptar esa conexión. **El MySQL es compartido: reiniciarlo afecta a los demás proyectos.** Requiere MySQL 8.0.13 o superior.
 
-- En su configuración: `bind-address = 127.0.0.1,172.17.0.1` (MySQL 8.0.13 o superior; la IP se confirma con `ip addr show docker0`).
-- Usuario para las redes de Docker:
-
-```sql
-CREATE USER 'USUARIO'@'172.%' IDENTIFIED BY 'CLAVE';
-GRANT ALL PRIVILEGES ON BASE.* TO 'USUARIO'@'172.%';
+```bash
+ip -4 addr show docker0                      # normalmente 172.17.0.1
+grep -rn "bind-address" /etc/mysql/          # valor actual
+sudo cp /etc/mysql/mysql.conf.d/mysqld.cnf ~/mysqld.cnf.bak
+sudo sed -i 's/^bind-address.*/bind-address = 127.0.0.1,172.17.0.1/' /etc/mysql/mysql.conf.d/mysqld.cnf
+sudo systemctl restart mysql && sudo ss -ltnp | grep 3306
 ```
 
-- El puerto 3306 no debe quedar abierto a internet. Si hay firewall, se permiten solo las redes de Docker.
+Usuario para las redes de Docker, con la misma clave del `.env`:
+
+```bash
+sudo mysql -e "CREATE USER '$USUARIO'@'172.%' IDENTIFIED BY 'CLAVE_DEL_ENV';
+GRANT ALL PRIVILEGES ON \`$BASE\`.* TO '$USUARIO'@'172.%';"
+```
+
+El puerto 3306 no debe quedar abierto a internet. Con `ufw` activo:
+
+```bash
+sudo ufw allow from 172.16.0.0/12 to any port 3306
+```
 
 ## 5. Probar la app sin encender el reloj
 
 ```bash
+cd $NUEVA
 docker compose up -d --build app
 curl -i http://127.0.0.1:8090/api/instrucciones
 docker compose run --rm app php artisan migrate:status
@@ -72,35 +106,59 @@ La migración de permisos, si está pendiente:
 - **quita al tipo de registro (normalmente el 2) sus accesos de gestión.** Se debe verificar que nadie del personal sea de ese tipo.
 
 ```bash
+cd $NUEVA
 docker compose run --rm app php artisan migrate --force
 ```
 
 ## 7. Cambiar Apache
 
-Guardar una copia del sitio actual, ejecutar `sudo a2enmod proxy proxy_http headers` y agregar:
+```bash
+sudo a2enmod proxy proxy_http headers
+sudo nano $SITIO
+```
+
+Dentro del `<VirtualHost>`:
 
 ```apache
 ProxyPass        /subastas-backend/public/ http://127.0.0.1:8090/
 ProxyPassReverse /subastas-backend/public/ http://127.0.0.1:8090/
 ```
 
-`sudo apache2ctl configtest && sudo systemctl reload apache2`
+```bash
+sudo apache2ctl configtest && sudo systemctl reload apache2
+curl -s https://DOMINIO/subastas-backend/public/api/instrucciones | head -c 200; echo
+```
 
-Comprobar que `manual_url` en `/api/instrucciones` conserve `/subastas-backend/public`, que las imágenes carguen y que el login funcione. **Si el prefijo se pierde, volver atrás y reportarlo:** falta ajustar el código.
+`manual_url` debe conservar `/subastas-backend/public`, las imágenes deben cargar y el login debe funcionar. **Si el prefijo se pierde, volver atrás y reportarlo:** falta ajustar el código.
 
-Copiar de nuevo `storage/` y `public/media/`, por si se subieron archivos mientras tanto.
+Copiar de nuevo los archivos, por si se subieron mientras tanto:
+
+```bash
+sudo rsync -a $VIEJA/storage/ $NUEVA/storage/
+sudo rsync -a $VIEJA/public/media/ $NUEVA/public/media/
+cd $NUEVA && sudo chown -R 33:33 storage public/media
+```
 
 ## 8. Encender reloj y cron
 
-Primero se debe **apagar** el `proceso:reloj` / `proceso:contador` antiguo (supervisor y cron) y el `schedule:run`.
+Primero se debe **apagar** el contador antiguo y el `schedule:run`:
 
-El reloj inicia las electrónicas que estén en horario y cierra las que quedaron en `E`. Se revisan antes con:
+```bash
+sudo supervisorctl stop subastas-reloj   # nombre según `supervisorctl status`
+sudo supervisorctl status
+crontab -e                               # comentar las líneas de proceso:contador y schedule:run
+```
 
-```sql
-SELECT id, proceso_id, bid_id FROM biens WHERE situacion='E' AND deleted_at IS NULL;
+Para que supervisor no lo levante al reiniciar, se comenta también su archivo en `/etc/supervisor/conf.d/` y se ejecuta `sudo supervisorctl reread && sudo supervisorctl update`.
+
+El reloj inicia las electrónicas que estén en horario y cierra las que quedaron en `E`. Se revisan antes:
+
+```bash
+sudo mysql $BASE -e "SELECT id, proceso_id, bid_id FROM biens WHERE situacion='E' AND deleted_at IS NULL;"
 ```
 
 ```bash
+cd $NUEVA
 docker compose up -d
 docker compose ps
 docker compose logs reloj cron --tail 20
@@ -108,18 +166,41 @@ docker compose logs reloj cron --tail 20
 
 ## 9. Despliegue automático
 
-En GitHub → Settings → Secrets and variables → Actions:
+Llave solo para despliegues, en el servidor:
 
-- Secretos: `SSH_HOST`, `SSH_USER`, `SSH_KEY` (una llave solo para despliegues).
-- Variables: `CARPETA` (la carpeta nueva) y `DESPLIEGUE_ACTIVO` = `true`.
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/despliegue -N "" -C despliegue
+cat ~/.ssh/despliegue.pub >> ~/.ssh/authorized_keys
+```
 
-El servidor debe poder hacer `git pull` sin solicitar clave. Desde entonces, cada merge a `main` corre las pruebas y despliega. Las migraciones solo se ejecutan al lanzar **Desplegar** a mano con la casilla marcada.
+En una PC con `gh` y permisos sobre el repositorio, con la llave privada copiada como `despliegue`:
+
+```bash
+gh secret set SSH_HOST -R alexander03/subastas        # pide el valor
+gh secret set SSH_USER -R alexander03/subastas
+gh secret set SSH_KEY  -R alexander03/subastas < despliegue
+gh variable set CARPETA -R alexander03/subastas --body /ruta/de/la/carpeta/nueva
+gh variable set DESPLIEGUE_ACTIVO -R alexander03/subastas --body true
+rm despliegue
+```
+
+El servidor debe poder hacer `git pull` sin solicitar clave. Desde entonces, cada merge a `main` corre las pruebas y despliega. Las migraciones solo se ejecutan al lanzar **Desplegar** a mano con la casilla marcada:
+
+```bash
+gh workflow run desplegar.yml -R alexander03/subastas -f migrar=true
+```
 
 ## Volver atrás
 
-1. Restaurar el sitio de Apache y recargar.
-2. `docker compose down`
-3. Encender otra vez el reloj y los cron antiguos.
-4. Copiar a la carpeta antigua los archivos subidos mientras funcionó Docker.
+```bash
+sudo cp ~/apache_subastas.conf.bak $SITIO && sudo systemctl reload apache2
+cd $NUEVA && docker compose down
+sudo rsync -a $NUEVA/storage/ $VIEJA/storage/
+sudo rsync -a $NUEVA/public/media/ $VIEJA/public/media/
+sudo supervisorctl start subastas-reloj
+crontab -e                               # descomentar las líneas
+```
+
+Si el despliegue automático ya estaba activo: `gh variable set DESPLIEGUE_ACTIVO -R alexander03/subastas --body false`.
 
 La base no vuelve sola: restaurar el respaldo borra lo registrado después de hacerlo.
