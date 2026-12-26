@@ -235,8 +235,10 @@ use App\Models\Bien;
             $situacion="Pendiente";
         }elseif($proceso->situacion_inscripcion=="A"){
             $situacion="Aprobado";
-        }else{
+        }elseif($proceso->situacion_inscripcion=="R"){
             $situacion="Rechazado";
+        }else{
+            $situacion="Sin definir (".$proceso->situacion_inscripcion.")";
         }
 
         @endphp

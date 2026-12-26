@@ -238,11 +238,16 @@ use App\Models\Bien;
                 <td>{{ date("d/m/Y H:i:s",strtotime($proceso->fechafin)) }}</td>
                 <td>{{ $proceso->tipo }}</td>
                 <td>{{ $proceso->modalidad }}</td>
-                <td>{{ $proceso->empresa->razonsocial }}</td>
+                <td>{{ optional($proceso->empresa)->razonsocial }}</td>
                 <td>{{ $bienes->producto->nombre }}</td>
                 <td class="text-center">{{ ($bienes->producto->moneda=="SOLES"?"S/ ":"$ ").$bienes->valorreferencia }}</td>
-                <td>{{ $bienes->bid->user->apellidopaterno.' '.$bienes->bid->user->apellidomaterno.' '.$bienes->bid->user->nombres }}</td>
+                @if ($bienes->bid)
+                <td>{{ optional($bienes->bid->user)->apellidopaterno.' '.optional($bienes->bid->user)->apellidomaterno.' '.optional($bienes->bid->user)->nombres }}</td>
                 <td>{{ ($bienes->producto->moneda=="SOLES"?"S/ ":"$ ").$bienes->bid->amount }}</td>
+                @else
+                <td>Desierta</td>
+                <td>-</td>
+                @endif
             </tr>
         @endforeach
     </table>

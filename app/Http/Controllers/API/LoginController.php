@@ -35,7 +35,7 @@ class LoginController extends Controller
             ]);
         }
         
-        return response()->json('Unauthenticated');
+        return response()->json('Unauthenticated', 401);
     }
 
     public function validateLogin(Request $request)

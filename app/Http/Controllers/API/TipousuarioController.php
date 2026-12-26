@@ -30,6 +30,9 @@ class TipousuarioController extends Controller
      */
     public function store(Request $request)
     {
+        $request->validate([
+            'nombre' => 'required|string|max:255',
+        ]);
         $obj = Tipousuario::create($request->all());
         return response()->json($obj);
     }
@@ -42,7 +45,7 @@ class TipousuarioController extends Controller
      */
     public function show($id)
     {
-        $obj = Tipousuario::find($id);
+        $obj = Tipousuario::findOrFail($id);
         return new TipousuarioResource($obj);
     }
 
@@ -55,6 +58,9 @@ class TipousuarioController extends Controller
      */
     public function update($id,Request $request)
     {
+        $request->validate([
+            'nombre' => 'sometimes|required|string|max:255',
+        ]);
         $obj = Tipousuario::findOrFail($id);
         abort_unless($request->user()->puedeAsignarAccesos($obj->id), 403, 'No puede modificar ese tipo de usuario.');
         $obj->update($request->all());
@@ -69,7 +75,7 @@ class TipousuarioController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Tipousuario::find($id);
+        $obj = Tipousuario::findOrFail($id);
         if(!empty($obj)){
             abort_if($obj->es_administrador || $obj->es_registro, 422, 'Este tipo de usuario es del sistema y no se puede borrar.');
             abort_unless(request()->user()->puedeGestionarTipo($obj->id), 403, 'No puede borrar ese tipo de usuario.');

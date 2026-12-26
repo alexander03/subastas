@@ -53,7 +53,7 @@ class EmpresaController extends Controller
      */
     public function show($id)
     {
-        $obj = Empresa::find($id);
+        $obj = Empresa::findOrFail($id);
         return new EmpresaResource($obj);
     }
 
@@ -90,7 +90,7 @@ class EmpresaController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Empresa::find($id);
+        $obj = Empresa::findOrFail($id);
         if(!empty($obj)){
             $obj->delete();
             return response()->json($obj);

@@ -29,6 +29,13 @@ class OpcionmenuController extends Controller
     public function store(Request $request)
     {
         $this->protegerPermisos($request->input('ruta'));
+        $request->validate([
+            'nombre' => 'required|string|max:255',
+            'ruta' => 'required|string|max:255',
+            'orden' => 'required|integer',
+            'icono' => 'required|string|max:255',
+            'grupomenu_id' => 'required|integer|exists:grupomenus,id',
+        ]);
         $obj = Opcionmenu::create($request->all());
         return response()->json($obj);
     }
@@ -41,7 +48,7 @@ class OpcionmenuController extends Controller
      */
     public function show($id)
     {
-        $obj = Opcionmenu::find($id);
+        $obj = Opcionmenu::findOrFail($id);
         return new OpcionmenuResource($obj);
     }
 
@@ -71,7 +78,7 @@ class OpcionmenuController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Opcionmenu::find($id);
+        $obj = Opcionmenu::findOrFail($id);
         if(!empty($obj)){
             abort_if(array_key_exists($obj->ruta, config('permisos')), 422, 'No se puede borrar: de esta opción depende un permiso.');
             $obj->delete();

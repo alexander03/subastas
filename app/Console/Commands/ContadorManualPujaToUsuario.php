@@ -3,8 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Models\Bien;
+use App\Models\Proceso;
 use App\Providers\Subasta;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class ContadorManualPujaToUsuario extends Command
 {
@@ -39,25 +41,29 @@ class ContadorManualPujaToUsuario extends Command
      */
     public function handle()
     {
-        $listaBien = Bien::join('procesos','procesos.id','=','biens.proceso_id')
+        $ids = Bien::join('procesos','procesos.id','=','biens.proceso_id')
                         ->whereNull('procesos.deleted_at')
-                        ->whereIn('procesos.modalidad',['A Viva Voz'])
-                        ->where('biens.situacion','like','E')
-                        ->select('biens.*')->get();
-        foreach($listaBien as $k=>$bien){
-            if(!is_null($bien->bid_id) && $bien->bid_id>0 && !is_null($bien->segundoactual)){
-                if($bien->segundoactual>0){
-                    $bien->segundoactual = $bien->segundoactual - 1;
-                    $bien->save();
-                    $mensaje = ["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"];
-                    Subasta::dispatch($bien,$mensaje);      
-                }else{
+                        ->whereIn('procesos.modalidad', Proceso::MODALIDADES_VIVA_VOZ)
+                        ->where('biens.situacion','E')
+                        ->pluck('biens.id');
+        foreach($ids as $id){
+            $avance = DB::transaction(function () use ($id) {
+                $bien = Bien::lockForUpdate()->find($id);
+                if(!$bien || $bien->situacion !== 'E' || !$bien->bid_id || is_null($bien->segundoactual)){
+                    return null;
+                }
+                $bien->segundoactual = max(0, $bien->segundoactual - 1);
+                $mensajes = [["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"]];
+                if($bien->segundoactual === 0){
                     $bien->situacion='F';
                     $bien->fechafin = date("Y-m-d H:i:s");
-                    $bien->save();
-                    $mensaje = ["contador"=>"-3","mensaje"=>"Finalizo subasta"];
-                    Subasta::dispatch($bien,$mensaje);      
+                    $mensajes[] = ["contador"=>"-3","mensaje"=>"Finalizo subasta"];
                 }
+                $bien->save();
+                return [$bien, $mensajes];
+            });
+            foreach($avance[1] ?? [] as $mensaje){
+                Subasta::dispatch($avance[0], $mensaje);
             }
         }
     }

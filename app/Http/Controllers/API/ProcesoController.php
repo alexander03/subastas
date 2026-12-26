@@ -12,6 +12,7 @@ use App\Http\Resources\ProcesoResource;
 use App\Models\Bases;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class ProcesoController extends Controller
@@ -41,6 +42,16 @@ class ProcesoController extends Controller
      */
     public function store(Request $request)
     {
+        $request->validate([
+            'nombre' => 'required|string|max:100',
+            'descripcion' => 'required|string',
+            'fechainicio' => 'required|date',
+            'fechafin' => 'required|date|after_or_equal:fechainicio',
+            'tipo' => 'required|string|max:20',
+            'situacion' => 'required|string|max:1',
+            'modalidad' => 'required|string|max:20',
+            'empresa_id' => 'required|integer|exists:empresas,id',
+        ]);
         $obj = Proceso::create($request->all());
         return response()->json($obj);
     }
@@ -50,6 +61,7 @@ class ProcesoController extends Controller
         $data = json_decode($request->input('data'));
         $bienes = $data->products;
         $etapas = $data->stages;
+        $obj = DB::transaction(function () use ($request, $data, $bienes, $etapas) {
         $obj = Proceso::create((array) $data->process);
         foreach ($bienes as $key => $value) {
             $producto = Producto::find(intval($value->id));
@@ -77,93 +89,85 @@ class ProcesoController extends Controller
             $obj->clearMediaCollection('bases');
             $obj->addMediaFromRequest('bases')->toMediaCollection('bases');
         }
+        return $obj;
+        });
         $obj->load(['bienes', 'etapas','empresa']);
         return response()->json($obj);
     }
 
     public function show($id)
     {
-        $obj = Proceso::find($id);
+        $obj = Proceso::findOrFail($id);
         return new ProcesoResource($obj);
     }
 
     public function update2(ProcesoRequest $request)
     {
-        $id = $request->input('id');
-        $obj = Proceso::find($id);
         $data = json_decode($request->input('data'));
-        $bienes = $data->products;
-        $etapas = $data->stages;
-        $obj->update((array) $data->process);
+        $obj = DB::transaction(function () use ($request, $data) {
+            $obj = Proceso::findOrFail($request->input('id'));
+            $actuales = Bien::where('proceso_id', $obj->id)->lockForUpdate()->get()->keyBy('producto_id');
+            abort_if($actuales->contains('situacion', 'E'), 422, 'No se puede editar el proceso mientras hay un bien en subasta.');
 
-        foreach ($bienes as $key => $value) {
-            $producto = Producto::find(intval($value->id));
-            if (!is_null($producto)) {
-                $bien = Bien::where('proceso_id',$id)->where('producto_id','=',intval($value->id))->first();
-                if(is_null($bien)){
-                    $input = array(
-                        "producto_id" => intval($value->id),
-                        "proceso_id" => $obj->id,
-                        "situacion" => 'P',
-                        "garantia" => $value->garantia,
-                        "valorreferencia" => $producto->valor
-                    );
-                    Bien::create($input);
-                }else{
-                    $input = array(
-                        "producto_id" => intval($value->id),
-                        "proceso_id" => $obj->id,
-                        "garantia" => $value->garantia,
-                        "valorreferencia" => $producto->valor
-                    );
-                    $bien->update((array)$input);
+            $pedidos = collect($data->products)->keyBy(fn ($b) => (int) $b->id);
+            $quitados = $actuales->reject(fn ($bien, $productoId) => $pedidos->has($productoId));
+            abort_if($quitados->contains('situacion', 'F'), 422, 'No se puede quitar un bien que ya fue subastado.');
+
+            $obj->update((array) $data->process);
+            foreach ($pedidos as $productoId => $pedido) {
+                $producto = Producto::find($productoId);
+                $bien = $actuales->get($productoId);
+                // Los bienes ya subastados se conservan como quedaron
+                if (is_null($producto) || optional($bien)->situacion === 'F') {
+                    continue;
+                }
+                $valores = ['garantia' => $pedido->garantia, 'valorreferencia' => $producto->valor];
+                if ($bien) {
+                    $bien->update($valores);
+                } else {
+                    Bien::create($valores + ['producto_id' => $productoId, 'proceso_id' => $obj->id, 'situacion' => 'P']);
                 }
             }
-        }
-        $listaBienes = Bien::where('proceso_id',$id)->get();
-        foreach($listaBienes as $k=>$v){
-            $band=false;
-            foreach ($bienes as $key => $value) {
-                if(intval($value->id)==$v->producto_id){
-                    $band=true;
-                }
-            }
-            if(!$band){
-                $v->delete();
-            }
-        }
-        foreach ($etapas as $key => $value) {
-            $input = $value;
-            $etapa = Etapa::where('proceso_id','=',$obj->id)->where('tipo','like',$value->tipo)->first();
-            $input->proceso_id = $obj->id;
-            $etapa->update((array) $input);
-        }
+            $quitados->each->delete();
 
-        if (isset($request['image'])) {
-            $obj->clearMediaCollection('images');
-            $obj->addMediaFromRequest('image')->toMediaCollection('images');
-        }
-        if (isset($request['bases'])) {
-            $obj->clearMediaCollection('bases');
-            $obj->addMediaFromRequest('bases')->toMediaCollection('bases');
-        }
+            foreach ($data->stages as $etapa) {
+                Etapa::updateOrCreate(
+                    ['proceso_id' => $obj->id, 'tipo' => $etapa->tipo],
+                    ['proceso_id' => $obj->id] + (array) $etapa
+                );
+            }
+
+            if (isset($request['image'])) {
+                $obj->clearMediaCollection('images');
+                $obj->addMediaFromRequest('image')->toMediaCollection('images');
+            }
+            if (isset($request['bases'])) {
+                $obj->clearMediaCollection('bases');
+                $obj->addMediaFromRequest('bases')->toMediaCollection('bases');
+            }
+
+            return $obj;
+        });
         $obj->load(['bienes', 'etapas','empresa']);
         return response()->json($obj);
     }
 
     public function destroy($id)
     {
-        $obj = Proceso::find($id);
-        if (!empty($obj)) {
+        $obj = Proceso::findOrFail($id);
+        DB::transaction(function () use ($obj) {
+            $bienes = Bien::where('proceso_id', $obj->id)->lockForUpdate()->get();
+            abort_if($bienes->contains('situacion', 'E'), 422, 'No se puede borrar un proceso con un bien en subasta.');
+            $bienes->each->delete();
+            Etapa::where('proceso_id', $obj->id)->delete();
             $obj->delete();
-            return response()->json($obj);
-        }
-
-        return response()->json('No encontrado');
+        });
+        return response()->json($obj);
     }
 
     public function obtenerProcesosDeUsuario($usuarioId)
     {
+        abort_unless(request()->user()->esPropioOPuede($usuarioId, 'procesos'), 403, 'No tiene permiso para ver esos procesos.');
         $usuario = User::findOrFail($usuarioId);
 
         // Accede a las procesos del usuario
@@ -182,14 +186,17 @@ class ProcesoController extends Controller
         $proceso_id = $request->input('proceso_id');
         $bien_id = $request->input('bien_id');
         $lista = Bien::where('situacion','like','F');
-        if($proceso_id!="0"){
+        if($request->filled('proceso_id') && $proceso_id!="0"){
             $lista = $lista->where('proceso_id','=',$proceso_id);
         }
-        if($bien_id!="0"){
+        if($request->filled('bien_id') && $bien_id!="0"){
             $lista = $lista->where('id','=',$bien_id);
         }
         // Informacion con las puja ganadora
         $data = $lista->with('bid')->get();
+        if (!$request->user()->tienePermiso('subastas')) {
+            $data->each(fn ($bien) => optional($bien->bid)->ocultarDatosDelPostor());
+        }
         // $procesos contendrá una colección de objetos Inscripcion
         return response()->json($data);
     }
@@ -219,6 +226,7 @@ class ProcesoController extends Controller
                 //->where('biens.situacion','like','P')
                 ->where('etapas.tipo','like','3')
                 ->orderBy('etapas.fechainicio','asc')
+                ->whereNull('biens.deleted_at')
                 ->whereNull('productos.deleted_at');
         if($request->input('modalidad')!="" && !is_null($request->input('modalidad'))){
             $lista = $lista->where('procesos.modalidad','like',$request->input('modalidad'));
@@ -253,6 +261,7 @@ class ProcesoController extends Controller
         $lista = Proceso::join('biens','biens.proceso_id','=','procesos.id')
                 ->join('productos','productos.id','=','biens.producto_id')
                 //->where('biens.situacion','like','P')
+                ->whereNull('biens.deleted_at')
                 ->whereNull('productos.deleted_at')
                 ->where('procesos.id','=',$request->input('proceso_id'))
                 ->where('biens.id','=',$request->input('bien_id'));
@@ -272,7 +281,10 @@ class ProcesoController extends Controller
             'fechainicio' => 'nullable|date',
             'fechafin' => 'nullable|date',
         ]);
-        $lista = Proceso::where('procesos.fechainicio','>=',$request->input('fechainicio'));
+        $lista = Proceso::query();
+        if($request->filled('fechainicio')){
+            $lista = $lista->where('procesos.fechainicio','>=',$request->input('fechainicio'));
+        }
         if(!is_null($request->input('fechafin')) && !empty($request->input('fechafin'))){
             $lista = $lista->where('procesos.fechainicio','<=',$request->input('fechafin'));
         }
@@ -296,6 +308,7 @@ class ProcesoController extends Controller
         ]);
         $lista = Proceso::join('biens','biens.proceso_id','=','procesos.id')
                 ->join('productos','productos.id','=','biens.producto_id')
+                ->whereNull('biens.deleted_at')
                 ->whereNull('productos.deleted_at');
         if(!is_null($request->input('proceso_id')) && $request->input('proceso_id')!=""){
             $lista = $lista->where('procesos.id','=',$request->input('proceso_id'));
@@ -325,6 +338,8 @@ class ProcesoController extends Controller
                 ->join('productos','productos.id','=','biens.producto_id')
                 ->join('inscripcions','inscripcions.bien_id','=','biens.id')
                 ->join('users','inscripcions.usuario_id','=','users.id')
+                ->whereNull('biens.deleted_at')
+                ->whereNull('inscripcions.deleted_at')
                 ->whereNull('productos.deleted_at');
         if(!is_null($proceso_id) && $proceso_id!=""){
             $lista = $lista->where('procesos.id','=',$proceso_id);
@@ -356,9 +371,8 @@ class ProcesoController extends Controller
         $bien_id = $request->input('bien_id');
         $lista = Proceso::join('biens','biens.proceso_id','=','procesos.id')
                 ->join('productos','productos.id','=','biens.producto_id')
-                ->join('inscripcions','inscripcions.bien_id','=','biens.id')
-                ->join('users','inscripcions.usuario_id','=','users.id')
-                ->where('biens.situacion','like','F')
+                ->where('biens.situacion','F')
+                ->whereNull('biens.deleted_at')
                 ->whereNull('productos.deleted_at');
         if(!is_null($proceso_id) && $proceso_id!=""){
             $lista = $lista->where('procesos.id','=',$proceso_id);
@@ -366,18 +380,17 @@ class ProcesoController extends Controller
         if(!is_null($bien_id) && $bien_id!=""){
             $lista = $lista->where('biens.id','=',$bien_id);
         }
-        $lista = $lista->select('procesos.*','biens.id as bien_id','users.nombres','users.apellidopaterno','users.apellidomaterno','inscripcions.situacion as situacion_inscripcion')
+        $lista = $lista->select('procesos.*','biens.id as bien_id')
                     ->orderBy('procesos.fechainicio','asc')
                     ->with(['media','empresa','bienes'])
                     ->get();
-        
+
         $pdf = Pdf::loadView('procesoGanadores', [
             'lista' => $lista,
         ]);
 
         //return $pdf->stream('proceso.pdf');
         return $pdf->download('procesosGanador_' . date('Y-m-d') . '.pdf');
-        
     }
 
 }

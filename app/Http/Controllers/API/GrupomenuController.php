@@ -28,6 +28,11 @@ class GrupomenuController extends Controller
      */
     public function store(Request $request)
     {
+        $request->validate([
+            'nombre' => 'required|string|max:255',
+            'icono' => 'required|string|max:255',
+            'orden' => 'required|integer',
+        ]);
         $obj = Grupomenu::create($request->all());
         return response()->json($obj);
     }
@@ -40,7 +45,7 @@ class GrupomenuController extends Controller
      */
     public function show($id)
     {
-        $obj = Grupomenu::find($id);
+        $obj = Grupomenu::findOrFail($id);
         return new GrupomenuResource($obj);
     }
 
@@ -53,7 +58,13 @@ class GrupomenuController extends Controller
      */
     public function update($id,Request $request)
     {
-        $obj = Grupomenu::find($id);
+        $data = $request->validate([
+            'nombre' => 'sometimes|required|string|max:255',
+            'icono' => 'sometimes|required|string|max:255',
+            'orden' => 'sometimes|required|integer',
+        ]);
+        $obj = Grupomenu::findOrFail($id);
+        $obj->update($data);
         return response()->json($obj);
     }
 
@@ -65,7 +76,7 @@ class GrupomenuController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Grupomenu::find($id);
+        $obj = Grupomenu::findOrFail($id);
         if(!empty($obj)){
             $obj->delete();
             return response()->json($obj);

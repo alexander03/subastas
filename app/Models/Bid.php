@@ -17,6 +17,15 @@ class Bid extends Model
 
     protected $with = ['user'];
 
+    public const DATOS_PUBLICOS_USUARIO = ['id', 'nombres', 'apellidopaterno', 'apellidomaterno'];
+
+    public function ocultarDatosDelPostor()
+    {
+        optional($this->user)->setVisible(self::DATOS_PUBLICOS_USUARIO);
+
+        return $this;
+    }
+
     public function bien()
     {
         return $this->belongsTo(Bien::class);

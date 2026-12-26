@@ -44,6 +44,23 @@ class UsuarioController extends Controller
         return $datos;
     }
 
+    private function reglasRegistro()
+    {
+        return [
+            'nombres' => 'required|string|max:255',
+            'apellidopaterno' => 'required|string|max:255',
+            'apellidomaterno' => 'required|string|max:255',
+            'dni' => 'required|max:20',
+            'telefono' => 'required|max:20',
+            'direccion' => 'required|string|max:255',
+            'distrito_id' => 'required|exists:ubigeo_peru_districts,id',
+            'fechanacimiento' => 'nullable|date',
+            'email' => 'required|email|max:255|unique:users,email',
+            'password' => 'required|string',
+            'tipousuario_id' => 'nullable|integer|exists:tipousuarios,id,deleted_at,NULL',
+        ];
+    }
+
     /**
      * Store a newly created resource in storage.
      *
@@ -52,19 +69,7 @@ class UsuarioController extends Controller
      */
     public function store(Request $request)
     {
-        $request->validate([
-            'nombres' => 'nullable|string',
-            'apellidopaterno' => 'nullable|string',
-            'apellidomaterno' => 'nullable|string',
-            'dni' => 'nullable',
-            'telefono' => 'nullable',
-            'direccion' => 'nullable|string',
-            'distrito_id' => 'nullable|integer',
-            'fechanacimiento' => 'nullable|date',
-            'email' => 'required|email',
-            'password' => 'required|string',
-            'tipousuario_id' => 'nullable|integer',
-        ]);
+        $request->validate($this->reglasRegistro());
         $obj = User::create($this->datosRegistro($request));
         $obj = new UsuarioResource($obj);
         return response()->json($obj);
@@ -72,19 +77,7 @@ class UsuarioController extends Controller
 
     public function store2(Request $request)
     {
-        $request->validate([
-            'nombres' => 'nullable|string',
-            'apellidopaterno' => 'nullable|string',
-            'apellidomaterno' => 'nullable|string',
-            'dni' => 'nullable',
-            'telefono' => 'nullable',
-            'direccion' => 'nullable|string',
-            'distrito_id' => 'nullable|integer',
-            'fechanacimiento' => 'nullable|date',
-            'email' => 'required|email',
-            'password' => 'required|string',
-            'tipousuario_id' => 'nullable|integer',
-        ]);
+        $request->validate($this->reglasRegistro());
         $obj = User::create($this->datosRegistro($request));
         $obj = new UsuarioResource($obj);
         return response()->json($obj);
@@ -99,7 +92,7 @@ class UsuarioController extends Controller
     public function show($id)
     {
         abort_unless(request()->user()->esPropioOPuede($id, 'usuario'), 403, 'No tiene permiso para ver este usuario.');
-        $obj = User::find($id);
+        $obj = User::findOrFail($id);
         return new UsuarioResource($obj);
     }
 
@@ -128,6 +121,10 @@ class UsuarioController extends Controller
         if (isset($datos['tipousuario_id'])) {
             $this->exigirPoderSobreTipo($autor, $datos['tipousuario_id']);
         }
+        $request->validate([
+            'email' => 'sometimes|required|email|max:255|unique:users,email,' . $obj->id,
+            'password' => 'sometimes|required|string',
+        ]);
         $obj->update($datos);
         $obj = new UsuarioResource($obj);
         return response()->json($obj);
@@ -141,7 +138,7 @@ class UsuarioController extends Controller
      */
     public function destroy($id)
     {
-        $obj = User::find($id);
+        $obj = User::findOrFail($id);
         if(!empty($obj)){
             $this->exigirPoderSobreTipo(request()->user(), $obj->tipousuario_id);
             $obj->delete();

@@ -6,6 +6,9 @@ use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ContactoResource;
 use App\Models\Contacto;
+use App\Mail\ContactoRecibidoMail;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class ContactoController extends Controller
 {
@@ -44,6 +47,13 @@ class ContactoController extends Controller
             'mensaje' => 'required',
         ]);
         $obj = Contacto::create($request->all());
+        if ($destino = config('subasta.correo_contacto')) {
+            try {
+                Mail::to($destino)->send(new ContactoRecibidoMail($obj));
+            } catch (\Throwable $e) {
+                Log::warning('No se pudo enviar el mensaje de contacto: ' . $e->getMessage());
+            }
+        }
         return response()->json($obj);
     }
 
@@ -55,7 +65,7 @@ class ContactoController extends Controller
      */
     public function show($id)
     {
-        $obj = Contacto::find($id);
+        $obj = Contacto::findOrFail($id);
         return new ContactoResource($obj);
     }
 
@@ -92,7 +102,7 @@ class ContactoController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Contacto::find($id);
+        $obj = Contacto::findOrFail($id);
         if(!empty($obj)){
             $obj->delete();
             return response()->json($obj);

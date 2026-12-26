@@ -31,6 +31,13 @@ class EtapaController extends Controller
      */
     public function store(Request $request)
     {
+        $request->validate([
+            'tipo' => 'required|string|max:1',
+            'fechainicio' => 'required|date',
+            'fechafin' => 'required|date|after_or_equal:fechainicio',
+            'situacion' => 'required|string|max:1',
+            'proceso_id' => 'required|integer|exists:procesos,id,deleted_at,NULL',
+        ]);
         $obj = Etapa::create($request->all());
         return response()->json($obj);
     }
@@ -43,7 +50,7 @@ class EtapaController extends Controller
      */
     public function show($id)
     {
-        $obj = Etapa::find($id);
+        $obj = Etapa::findOrFail($id);
         return new EtapaResource($obj);
     }
 
@@ -64,7 +71,7 @@ class EtapaController extends Controller
             'proceso_id' => 'nullable|integer',
             'etapa_id' => 'nullable|integer',
         ]);
-        $obj = Etapa::find($id);
+        $obj = Etapa::findOrFail($id);
         $obj->update($request->all());
         return response()->json($obj);
     }
@@ -77,7 +84,7 @@ class EtapaController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Etapa::find($id);
+        $obj = Etapa::findOrFail($id);
         if(!empty($obj)){
             $obj->delete();
             return response()->json($obj);

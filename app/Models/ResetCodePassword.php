@@ -16,14 +16,18 @@ class ResetCodePassword extends Model
     ];
 
     /**
-     * check if the code is expire then delete
+     * El código vale una hora; si venció se borra.
      *
-     * @return void
+     * @return bool
      */
     public function isExpire()
     {
-        if ($this->created_at > now()->addHour()) {
-            $this->delete();
+        if ($this->created_at->lt(now()->subHour())) {
+            // La tabla no tiene id: se borra por email
+            static::where('email', $this->email)->delete();
+            return true;
         }
+
+        return false;
     }
 }

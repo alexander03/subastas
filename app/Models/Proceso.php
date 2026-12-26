@@ -31,6 +31,20 @@ class Proceso extends Model implements HasMedia
 
     protected $with = ['media','bienes','empresa','etapas'];
 
+    protected $appends = ['subasta_finalizada'];
+
+    public function getSubastaFinalizadaAttribute()
+    {
+        return $this->bienes->isNotEmpty() && $this->bienes->every(fn ($b) => $b->situacion === 'F');
+    }
+
+    public const MODALIDADES_VIVA_VOZ = ['A Viva Voz', 'Viva Voz'];
+
+    public function esVivaVoz()
+    {
+        return in_array($this->modalidad, self::MODALIDADES_VIVA_VOZ, true);
+    }
+
     public function proceso()
     {
         return $this->hasOne(Proceso::class,'id','proceso_id');

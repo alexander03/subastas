@@ -8,6 +8,7 @@ use App\Http\Resources\BienResource;
 use Illuminate\Http\Request;
 use App\Providers\Subasta;
 use App\Providers\Contador;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
 class BienController extends Controller
@@ -34,7 +35,13 @@ class BienController extends Controller
      */
     public function store(Request $request)
     {
-        $obj = Bien::create($request->all());
+        $data = $request->validate([
+            'proceso_id' => 'required|integer|exists:procesos,id,deleted_at,NULL',
+            'producto_id' => 'required|integer|exists:productos,id,deleted_at,NULL',
+            'valorreferencia' => 'required|numeric|min:0',
+            'garantia' => 'required|numeric|min:0',
+        ]);
+        $obj = Bien::create($data + ['situacion' => 'P']);
         return response()->json($obj);
     }
 
@@ -47,7 +54,7 @@ class BienController extends Controller
     public function show($id)
     {
         $obj = Bien::with('proceso')->findOrFail($id);
-        $obj->descripcionProceso = $obj->proceso->descripcion;
+        $obj->descripcionProceso = optional($obj->proceso)->descripcion;
         unset($obj->proceso);
         return response()->json($obj);
     }
@@ -61,19 +68,28 @@ class BienController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $request->validate([
+        $data = $request->validate([
             'situacion' => 'nullable|string|in:P,E,F',
-            'valorreferencia' => 'nullable|numeric',
-            'garantia' => 'nullable|numeric',
-            'proceso_id' => 'nullable|integer',
-            'producto_id' => 'nullable|integer',
+            'valorreferencia' => 'nullable|numeric|min:0',
+            'garantia' => 'nullable|numeric|min:0',
+            'proceso_id' => 'nullable|integer|exists:procesos,id,deleted_at,NULL',
+            'producto_id' => 'nullable|integer|exists:productos,id',
             'bid_id' => 'nullable|integer',
             'segundoactual' => 'nullable|integer',
             'fechainicio' => 'nullable|date',
             'fechafin' => 'nullable|date',
         ]);
-        $obj = Bien::find($id);
-        $obj->update($request->all());
+        $obj = Bien::findOrFail($id);
+        abort_if($obj->situacion !== 'P', 422, 'No se puede modificar un bien en subasta o finalizado.');
+
+        // El estado de la subasta solo lo cambian las acciones de la subasta
+        foreach (['situacion', 'bid_id', 'segundoactual', 'fechainicio', 'fechafin'] as $campo) {
+            abort_if($request->filled($campo) && (string) $request->input($campo) !== (string) $obj->$campo, 422, "El campo $campo no se puede cambiar a mano.");
+        }
+        $obj->update(array_filter(
+            array_intersect_key($data, array_flip(['valorreferencia', 'garantia', 'proceso_id', 'producto_id'])),
+            fn ($v) => !is_null($v)
+        ));
         return response()->json($obj);
     }
 
@@ -85,97 +101,86 @@ class BienController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Bien::find($id);
-        if (!empty($obj)) {
-            $obj->delete();
-            return response()->json($obj);
-        }
-
-        return response()->json('No encontrado');
+        $obj = Bien::findOrFail($id);
+        abort_if($obj->situacion !== 'P', 422, 'No se puede borrar un bien en subasta o finalizado.');
+        $obj->delete();
+        return response()->json($obj);
     }
 
     public function empezarSubasta(Request $request){
-        $request->validate([
-            'bien_id' => 'required|integer',
-        ]);
-        $bien_id = $request->input('bien_id');
-        $bien = Bien::find($bien_id);
-        if(is_null($bien->proceso->tiempo)){
-            return response()->json("Tiempo del proceso es nulo");
-        }
-        if($bien->situacion=='P'){
+        return $this->cambiarSubasta($request, 'P', Contador::class, function (Bien $bien) {
+            abort_if($bien->proceso->esVivaVoz(), 422, 'Este proceso es a viva voz: use el inicio manual.');
+            abort_if(!$bien->proceso->tiempo, 422, 'El proceso no tiene tiempo configurado.');
+            $this->exigirEtapaVigente($bien);
             $bien->situacion='E';
             $bien->fechainicio = date("Y-m-d H:i:s");
             $bien->segundoactual = $bien->proceso->tiempo;
-            $bien->save();
-            $mensaje = ["contador"=>"-1","mensaje"=>"Empezo subasta"];
-            Contador::dispatch($bien,$mensaje);
-   
-            return response()->json("Empezo subasta");
-        }elseif($bien->situacion=='E'){
-            return response()->json("Subasta en proceso");
-        }elseif($bien->situacion=='F'){
-            return response()->json("Subasta ya finalizada");
-        }
+            return ["contador"=>"-1","mensaje"=>"Empezo subasta"];
+        }, "Empezo subasta");
     }
 
     public function empezarSubastaManual(Request $request){
-        $request->validate([
-            'bien_id' => 'required|integer',
-        ]);
-        $bien_id = $request->input('bien_id');
-        $bien = Bien::find($bien_id);
-        if($bien->situacion=='P'){
+        return $this->cambiarSubasta($request, 'P', Subasta::class, function (Bien $bien) {
+            abort_unless($bien->proceso->esVivaVoz(), 422, 'Este proceso es electrónico: use el inicio automático.');
+            $this->exigirEtapaVigente($bien);
             $bien->situacion='E';
             $bien->fechainicio = date("Y-m-d H:i:s");
             $bien->segundoactual = null;
-            $bien->save();
-            $mensaje = ["contador"=>"-1","mensaje"=>"Empezo subasta"];
-            Subasta::dispatch($bien,$mensaje);
-            return response()->json("Empezo subasta");
-        }elseif($bien->situacion=='E'){
-            return response()->json("Subasta en proceso");
-        }elseif($bien->situacion=='F'){
-            return response()->json("Subasta ya finalizada");
-        }
+            return ["contador"=>"-1","mensaje"=>"Empezo subasta"];
+        }, "Empezo subasta");
     }
 
     public function contadorSubastaManual(Request $request){
-        $request->validate([
-            'bien_id' => 'required|integer',
-        ]);
-        $bien_id = $request->input('bien_id');
-        $bien = Bien::find($bien_id);
-        if($bien->situacion=='E'){
+        return $this->cambiarSubasta($request, 'E', Subasta::class, function (Bien $bien) {
+            abort_if(!$bien->proceso->tiempo, 422, 'El proceso no tiene tiempo configurado.');
             $bien->segundoactual = $bien->proceso->tiempo;
-            $bien->save();
-            $mensaje = ["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"];
-            Subasta::dispatch($bien,$mensaje);
-            return response()->json("Empezo contador");
-        }elseif($bien->situacion=='P'){
-            return response()->json("Subasta no iniciada");
-        }elseif($bien->situacion=='F'){
-            return response()->json("Subasta ya finalizada");
-        }
+            return ["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"];
+        }, "Empezo contador");
     }
 
     public function finalizarSubastaManual(Request $request){
-        $request->validate([
-            'bien_id' => 'required|integer',
-        ]);
-        $bien_id = $request->input('bien_id');
-        $bien = Bien::find($bien_id);
-        if($bien->situacion=='E'){
+        return $this->cambiarSubasta($request, 'E', Subasta::class, function (Bien $bien) {
             $bien->situacion='F';
             $bien->fechafin = date("Y-m-d H:i:s");
-            $bien->save();
-            $mensaje = ["contador"=>"-3","mensaje"=>"Finalizo subasta"];
-            Subasta::dispatch($bien,$mensaje);
-            return response()->json("Finalizo subasta");
-        }elseif($bien->situacion=='P'){
-            return response()->json("Subasta no iniciada");
-        }elseif($bien->situacion=='F'){
-            return response()->json("Subasta ya finalizada");
+            return ["contador"=>"-3","mensaje"=>"Finalizo subasta"];
+        }, "Finalizo subasta");
+    }
+
+    private function exigirEtapaVigente(Bien $bien)
+    {
+        $etapa = $bien->proceso->etapaPorTipo('3');
+        if (!config('subasta.respetar_fechas_etapa') || !$etapa) {
+            return;
         }
+        abort_if(now()->lt(\Carbon\Carbon::parse($etapa->fechainicio)), 422, 'La etapa de subasta aún no inicia.');
+        abort_if(now()->gt(\Carbon\Carbon::parse($etapa->fechafin)), 422, 'La etapa de subasta ya venció.');
+    }
+
+    /**
+     * Aplica un cambio de la subasta sobre el bien bloqueado y avisa del resultado.
+     */
+    private function cambiarSubasta(Request $request, $desde, $evento, callable $cambio, $respuesta)
+    {
+        $data = $request->validate([
+            'bien_id' => 'required|integer',
+        ]);
+
+        [$bien, $mensaje] = DB::transaction(function () use ($data, $desde, $cambio) {
+            $bien = Bien::lockForUpdate()->findOrFail($data['bien_id']);
+            abort_if(!$bien->proceso, 422, 'El proceso del bien no existe.');
+            abort_if($bien->situacion !== $desde, 422, [
+                'P' => 'Subasta no iniciada',
+                'E' => 'Subasta en proceso',
+                'F' => 'Subasta ya finalizada',
+            ][$bien->situacion] ?? 'Estado no válido.');
+            $mensaje = $cambio($bien);
+            $bien->save();
+
+            return [$bien, $mensaje];
+        });
+
+        $evento::dispatch($bien, $mensaje);
+
+        return response()->json($respuesta);
     }
 }

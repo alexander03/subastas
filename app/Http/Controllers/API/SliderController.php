@@ -72,7 +72,7 @@ class SliderController extends Controller
      */
     public function show($id)
     {
-        $obj = Slider::find($id);
+        $obj = Slider::findOrFail($id);
         $obj->load(['producto']);
         return new SliderResource($obj);
     }
@@ -102,6 +102,11 @@ class SliderController extends Controller
         return response()->json($obj);
     }
 
+    public function update(Request $request, $id)
+    {
+        return $this->actualizar($id, $request);
+    }
+
     /**
      * Remove the specified resource from storage.
      *
@@ -110,7 +115,7 @@ class SliderController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Slider::find($id);
+        $obj = Slider::findOrFail($id);
         if(!empty($obj)){
             $obj->delete();
             return response()->json($obj);

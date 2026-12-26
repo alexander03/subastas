@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\InscripcionPendienteMail;
 use App\Mail\InscripcionRecibidaMail;
+use App\Mail\InscripcionResueltaMail;
 use App\Mail\VoucherPendienteMail;
 
 class InscripcionController extends Controller
@@ -29,6 +30,9 @@ class InscripcionController extends Controller
             'etapa_id' => 'nullable|integer',
         ]);
         $list = Inscripcion::orderBy('fecha', 'asc');
+        if (!$request->user()->tienePermiso('subastas')) {
+            $list = $list->where('usuario_id', $request->user()->id);
+        }
         if (!is_null($request->input('bien_id')) && !empty($request->input('bien_id'))) {
             $list = $list->where('bien_id', '=', $request->input('bien_id'));
         }
@@ -47,6 +51,10 @@ class InscripcionController extends Controller
             'usuario_id' => 'nullable|integer',
         ]);
         $list = Inscripcion::orderBy('fecha', 'asc');
+        if (!$request->user()->tienePermiso('subastas')) {
+            abort_if($request->filled('usuario_id') && (int) $request->input('usuario_id') !== (int) $request->user()->id, 403, 'No puede ver las inscripciones de otro usuario.');
+            $list = $list->where('usuario_id', $request->user()->id);
+        }
         if (!is_null($request->input('usuario_id')) && !empty($request->input('usuario_id'))) {
             $list = $list->where('usuario_id', '=', $request->input('usuario_id'));
         }
@@ -70,12 +78,12 @@ class InscripcionController extends Controller
             // Si es false no se envía ningún correo al crear (se puede enviar luego con /inscripcion/{id}/notificar). Por defecto: true.
             'notificar' => 'nullable|boolean',
             'bien_id' => 'required|integer',
-            'usuario_id' => 'required|integer',
+            'usuario_id' => 'required|integer|exists:users,id',
             'etapa_id' => 'nullable|integer',
             'fecha' => 'nullable|date',
-            'monto' => 'nullable|numeric',
-            'facturacion' => 'nullable',
-            'comentario' => 'nullable|string',
+            'monto' => 'nullable|numeric|min:0|max:999999',
+            'facturacion' => 'nullable|string|max:20',
+            'comentario' => 'nullable|string|max:255',
             'situacion' => 'nullable|string|in:P,A,R',
             // Voucher de pago: obligatorio (se valida abajo con un mensaje propio)
             'image' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
@@ -99,6 +107,14 @@ class InscripcionController extends Controller
             return response()->json(['message' => 'El periodo de inscripciones aún no ha iniciado.'], 422);
         }
 
+        $repetida = Inscripcion::where('bien_id', $request->input('bien_id'))
+            ->where('usuario_id', $request->input('usuario_id'))
+            ->where('situacion', '!=', 'R')
+            ->exists();
+        if ($repetida) {
+            return response()->json(['message' => 'Ya existe una inscripción de este usuario para este bien.'], 422);
+        }
+
         // El voucher de pago es obligatorio para poder aprobar la inscripción
         if (!$request->hasFile('image')) {
             return response()->json(['message' => 'Debe subir su voucher de pago. Sin este documento no se puede aprobar su inscripción.'], 422);
@@ -113,6 +129,10 @@ class InscripcionController extends Controller
         $datos['facturacion'] = $request->input('facturacion') ?: '';
         $datos['etapa_id'] = $request->input('etapa_id') ?: optional($etapaInscripcion)->id;
 
+        if (empty($datos['etapa_id'])) {
+            return response()->json(['message' => 'El proceso no tiene etapa de inscripción configurada.'], 422);
+        }
+
         $obj = "";
         $error = DB::transaction(function () use ($request, &$obj, $datos) {
             $obj = Inscripcion::create($datos);
@@ -123,13 +143,10 @@ class InscripcionController extends Controller
             }
             $bien = Bien::find($request->bien_id);
             if ($bien->proceso->bases == "S") {
-                $base = array(
-                    "proceso_id" => $bien->proceso_id,
-                    "situacion" => 'P',
-                    "comentario" => '',
-                    "usuario_id" => $request->usuario_id
+                Bases::firstOrCreate(
+                    ['proceso_id' => $bien->proceso_id, 'usuario_id' => $request->usuario_id],
+                    ['situacion' => 'P', 'comentario' => '']
                 );
-                Bases::create($base);
             }
 
             $obj->load(['media']);
@@ -176,6 +193,19 @@ class InscripcionController extends Controller
             }
         } catch (\Throwable $e) {
             Log::warning('No se pudo avisar al organizador del voucher: ' . $e->getMessage());
+        }
+    }
+
+    private function avisarResolucion(Inscripcion $inscripcion)
+    {
+        try {
+            $inscripcion->load(['usuario', 'bien.proceso', 'bien.producto']);
+            $correo = optional($inscripcion->usuario)->email;
+            if (!empty($correo)) {
+                Mail::to($correo)->send(new InscripcionResueltaMail($inscripcion));
+            }
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo avisar la resolución de la inscripción: ' . $e->getMessage());
         }
     }
 
@@ -263,7 +293,8 @@ class InscripcionController extends Controller
      */
     public function show($id)
     {
-        $obj = Inscripcion::find($id);
+        $obj = Inscripcion::findOrFail($id);
+        abort_unless(request()->user()->esPropioOPuede($obj->usuario_id, 'subastas'), 403, 'No tiene permiso sobre esta inscripción.');
         return new InscripcionResource($obj);
     }
 
@@ -280,9 +311,9 @@ class InscripcionController extends Controller
 
         $request->validate([
             'situacion' => 'nullable|string|in:P,A,R',
-            'comentario' => 'nullable|string',
-            'monto' => 'nullable|numeric',
-            'facturacion' => 'nullable',
+            'comentario' => 'nullable|string|max:255',
+            'monto' => 'nullable|numeric|min:0|max:999999',
+            'facturacion' => 'nullable|string|max:20',
             'fecha' => 'nullable|date',
             'etapa_id' => 'nullable|integer',
             'bien_id' => 'nullable|integer',
@@ -317,7 +348,12 @@ class InscripcionController extends Controller
             return response()->json(['message' => 'No se puede aprobar la inscripción: el participante no ha subido su voucher de pago.'], 422);
         }
 
+        $anterior = $obj->situacion;
         $obj->update($request->all());
+
+        if ($obj->situacion !== $anterior && in_array($obj->situacion, ['A', 'R'], true) && $this->quiereNotificar($request)) {
+            $this->avisarResolucion($obj);
+        }
 
         if (isset($request['image'])) {
             $obj->clearMediaCollection('images');
@@ -337,6 +373,12 @@ class InscripcionController extends Controller
         return response()->json($obj);
     }
 
+    // PUT /api/inscripcion/{id}: igual que actualizar-inscripcion
+    public function update(Request $request, $id)
+    {
+        return $this->actualizar($id, $request);
+    }
+
     /**
      * Remove the specified resource from storage.
      *
@@ -345,7 +387,7 @@ class InscripcionController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Inscripcion::find($id);
+        $obj = Inscripcion::findOrFail($id);
         if (!empty($obj)) {
             $usuario = request()->user();
             if (!$usuario->tienePermiso('subastas') && ((int) $usuario->id !== (int) $obj->usuario_id || $obj->situacion !== 'P')) {

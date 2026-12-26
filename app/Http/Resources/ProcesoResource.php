@@ -22,6 +22,7 @@ class ProcesoResource extends JsonResource
             'fechafin' => $this->fechafin,
             'tipo' => $this->tipo,
             'situacion' => $this->situacion,
+            'subasta_finalizada' => $this->subasta_finalizada,
             'modalidad' => $this->modalidad,
             'bases' => $this->bases,
             'preciobase' => $this->preciobase,

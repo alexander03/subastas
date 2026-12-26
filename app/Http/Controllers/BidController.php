@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Bid;
 use App\Models\Bien;
+use App\Models\Inscripcion;
 use App\Providers\BidPlaced;
 use App\Providers\BidManual;
 use App\Providers\Contador;
@@ -17,7 +18,7 @@ class BidController extends Controller
         $data = $request->validate([
             'bien_id' => 'required',
         ]);
-        $lista = Bid::where('bien_id', $data['bien_id'])->with('user')->get();
+        $lista = Bid::where('bien_id', $data['bien_id'])->with('user')->get()->each->ocultarDatosDelPostor();
         return response()->json($lista);
     }
 
@@ -28,34 +29,52 @@ class BidController extends Controller
             return response()->json(['message' => 'No puede pujar en nombre de otro usuario.'], 403);
         }
 
-        $bien = Bien::find($request->input('bien_id'));
-        if($bien->situacion=='E'){//inicio subasta del bien
-            $data = $request->validate([
-                'user_id' => 'required',
-                'bien_id' => 'required',
-                'amount' => 'required',
-            ]);
-            $bid = Bid::create($data);
-            //guardo la ultima puja al bien
-            $bien->bid_id = $bid->id;
-            if($bien->proceso->modalidad=="A Viva Voz"){
-                $bien->segundoactual = null;
-                $bien->save();
-                BidManual::dispatch($bid);
-            }else{
-                $bien->segundoactual = $bien->proceso->tiempo;
-                $bien->save();
+        $data = $request->validate([
+            'user_id' => 'required|integer',
+            'bien_id' => 'required|integer',
+            'amount' => 'required|numeric|gt:0|max:9999999999999',
+        ]);
 
-                BidPlaced::dispatch($bid);
+        // El bien se bloquea para que dos pujas (o una puja y el contador) no se pisen
+        [$bid, $bien] = DB::transaction(function () use ($data) {
+            $bien = Bien::lockForUpdate()->find($data['bien_id']);
+            abort_if(!$bien || !$bien->proceso, 404, 'El bien indicado no existe.');
+            abort_if($bien->situacion === 'P', 422, 'Subasta aun no empieza');
+            abort_if($bien->situacion !== 'E', 422, 'Subasta finalizada');
 
-                $mensaje = ["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"];
-                Contador::dispatch($bien,$mensaje); 
+            $inscrito = Inscripcion::where('bien_id', $bien->id)
+                ->where('usuario_id', $data['user_id'])
+                ->where('situacion', 'A')
+                ->exists();
+            abort_unless($inscrito, 403, 'Necesita una inscripción aprobada para pujar por este bien.');
+
+            $mayor = Bid::where('bien_id', $bien->id)->max('amount');
+            $monto = round($data['amount'], 2);
+            if (is_null($mayor)) {
+                $base = (float) ($bien->proceso->preciobase > 0 ? $bien->proceso->preciobase : $bien->valorreferencia);
+                abort_if($monto < $base, 422, "La primera puja no puede ser menor que $base.");
+            } else {
+                $minimo = round((float) $mayor + config('subasta.incremento_minimo'), 2);
+                abort_if($monto <= (float) $mayor || $monto < $minimo, 422, "La puja debe ser mayor que $mayor" . ($minimo > $mayor ? " (mínimo $minimo)." : '.'));
             }
-            return response()->json($bid);
-        }elseif($bien->situacion=='P'){
-            return response()->json("Subasta aun no empieza");
-        }elseif($bien->situacion=='F'){
-            return response()->json("Subasta finalizada");
+
+            $bid = Bid::create($data);
+            //guardo la ultima puja (la más alta) al bien
+            $bien->bid_id = $bid->id;
+            $bien->segundoactual = $bien->proceso->esVivaVoz() ? null : $bien->proceso->tiempo;
+            $bien->save();
+
+            return [$bid, $bien];
+        });
+
+        $bid->ocultarDatosDelPostor();
+        if ($bien->proceso->esVivaVoz()) {
+            BidManual::dispatch($bid);
+        } else {
+            BidPlaced::dispatch($bid);
+            Contador::dispatch($bien, ["contador" => $bien->segundoactual, "mensaje" => "Conteo subasta"]);
         }
+
+        return response()->json($bid);
     }
 }

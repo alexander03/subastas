@@ -17,7 +17,11 @@ class BasesController extends Controller
      */
     public function index()
     {
-        $lista = BasesResource::collection((Bases::latest()->paginate()));
+        $consulta = Bases::latest();
+        if (!request()->user()->tienePermiso('procesos')) {
+            $consulta->where('usuario_id', request()->user()->id);
+        }
+        $lista = BasesResource::collection($consulta->paginate());
         return response()->json($lista);
     }
 
@@ -30,7 +34,17 @@ class BasesController extends Controller
     public function store(Request $request)
     {
         abort_unless($request->user()->esPropioOPuede($request->input('usuario_id'), 'procesos'), 403, 'No puede registrar bases de otro usuario.');
-        $obj = Bases::create($request->all());
+        $data = $request->validate([
+            'proceso_id' => 'required|integer|exists:procesos,id,deleted_at,NULL',
+            'usuario_id' => 'required|integer|exists:users,id',
+            'situacion' => 'nullable|string|max:1',
+            'comentario' => 'nullable|string|max:255',
+        ]);
+        // El participante no decide la situación de sus bases
+        if (!$request->user()->tienePermiso('procesos') || empty($data['situacion'])) {
+            $data['situacion'] = 'P';
+        }
+        $obj = Bases::create($data);
         return response()->json($obj);
     }
 
@@ -42,7 +56,8 @@ class BasesController extends Controller
      */
     public function show($id)
     {
-        $obj = Bases::find($id);
+        $obj = Bases::findOrFail($id);
+        abort_unless(request()->user()->esPropioOPuede($obj->usuario_id, 'procesos'), 403, 'No tiene permiso para ver estas bases.');
         return new BasesResource($obj);
     }
 
@@ -55,7 +70,7 @@ class BasesController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $obj = Bases::find($id);
+        $obj = Bases::findOrFail($id);
         $obj->update($request->all());
         return response()->json($obj);
     }
@@ -68,7 +83,7 @@ class BasesController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Bases::find($id);
+        $obj = Bases::findOrFail($id);
         if(!empty($obj)){
             $obj->delete();
             return response()->json($obj);

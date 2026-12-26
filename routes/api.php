@@ -63,7 +63,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     ];
     foreach ($recursos as $uri => [$controlador, $permiso]) {
         Route::apiResource($uri, $controlador)->only(['index', 'show']);
-        Route::apiResource($uri, $controlador)->only(['store', 'update', 'destroy'])->middleware("permiso:$permiso");
+        // proceso se edita con proceso/update2
+        $escritura = $uri === 'proceso' ? ['store', 'destroy'] : ['store', 'update', 'destroy'];
+        Route::apiResource($uri, $controlador)->only($escritura)->middleware("permiso:$permiso");
     }
 
     Route::middleware('permiso:productos')->post('actualizar-producto/{producto}',[ProductoController::class,'actualizar']);
@@ -82,6 +84,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('bien/contadorSubastaManual', [BienController::class,'contadorSubastaManual'])->name('bien.contadorSubastaManual');
     });
 
+    // Lista nombres de participantes: no es pública
+    Route::middleware('permiso:subastas')->get('procesosListaParticipantesPDF',[ProcesoController::class,'listaParticipantesPDF'])->name('proceso.listaParticipantesPDF');
+
     Route::middleware('permiso:procesos')->group(function () {
         Route::post('proceso/store2', [ProcesoController::class,'store2'])->name('proceso.store2');
         Route::post('proceso/update2', [ProcesoController::class,'update2'])->name('proceso.update2');
@@ -92,6 +97,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     Route::post('proceso/obtenerGanadorProceso', [ProcesoController::class,'obtenerGanadorProceso'])->name('proceso.obtenerGanadorProceso');
     // Propios del participante: el controlador comprueba el dueño
+    Route::get('inscripcionesByUser',[InscripcionController::class,'inscripcionesByUser'])->name('inscripcion.byUser');
+    Route::get('procesosPorUsuario/{id}',[ProcesoController::class,'obtenerProcesosDeUsuario'])->name('proceso.usuario');
     Route::apiResource('bases', BasesController::class)->only(['index', 'show', 'store']);
     Route::apiResource('inscripcion', InscripcionController::class);
     Route::post('actualizar-inscripcion/{id}',[InscripcionController::class,'actualizar']);
@@ -114,16 +121,16 @@ Route::get('provincia',[UbigeoController::class,'provincia']);
 Route::get('departamento',[UbigeoController::class,'departamento']);
 
 Route::get('proceso',[ProcesoController::class,'list'])->name('proceso.list');
-Route::get('procesosPorUsuario/{id}',[ProcesoController::class,'obtenerProcesosDeUsuario'])->name('proceso.usuario');
 Route::get('procesosUltimos', [ProcesoController::class,'obtenerProcesosUltimos'])->name('proceso.obtenerProcesosUltimos');
-Route::get('inscripcionesByUser',[InscripcionController::class,'inscripcionesByUser'])->name('inscripcion.byUser');
 
 Route::post('usuario/store2', [UsuarioController::class, 'store2'])->name('usuario.store2');
 
  // Password reset routes
- Route::post('password/email',  ForgotPasswordController::class);
- Route::post('password/code/check', CodeCheckController::class);
- Route::post('password/reset', ResetPasswordController::class);
+ Route::middleware('throttle:10,1')->group(function () {
+     Route::post('password/email',  ForgotPasswordController::class);
+     Route::post('password/code/check', CodeCheckController::class);
+     Route::post('password/reset', ResetPasswordController::class);
+ });
 
  Route::get('categoriaList',[CategoriaController::class,'list'])->name('categoria.list');
  Route::get('sliderList',[SliderController::class,'list'])->name('slider.list');
@@ -132,7 +139,6 @@ Route::post('usuario/store2', [UsuarioController::class, 'store2'])->name('usuar
  Route::get('obtenerProceso',[ProcesoController::class,'obtenerProceso'])->name('proceso.obtenerProceso');
  Route::get('procesosListaPDF',[ProcesoController::class,'listaPDF'])->name('proceso.listaPDF');
  Route::get('procesosListaBienesPDF',[ProcesoController::class,'listaBienesPDF'])->name('proceso.listaBienesPDF');
- Route::get('procesosListaParticipantesPDF',[ProcesoController::class,'listaParticipantesPDF'])->name('proceso.listaParticipantesPDF');
  Route::get('procesosListaGanadoresPDF',[ProcesoController::class,'listaGanadorPDF'])->name('proceso.listaGanadorPDF');
 
  Route::post('contacto/guardar', [ContactoController::class,'store'])->name('contacto.guardar');

@@ -32,8 +32,8 @@ class ProductoController extends Controller
             'categoria_id' => 'required|exists:categorias,id',
             'nombre' => 'required',
             'descripcion' => 'required',
-            'valor' => 'required',
-            'situacion' => 'required',
+            'valor' => 'required|numeric|min:0',
+            'situacion' => 'required|string|in:P,F,M',
             'moneda' => 'required',
             'distrito_id' => 'required|exists:ubigeo_peru_districts,id',
         ]);
@@ -68,7 +68,7 @@ class ProductoController extends Controller
      */
     public function show($id)
     {
-        $obj = Producto::find($id);
+        $obj = Producto::findOrFail($id);
         $obj->load(['categoria','distrito']);
         return new ProductoResource($obj);
     }
@@ -82,7 +82,7 @@ class ProductoController extends Controller
      */
     public function actualizar($id,Request $request)
     {
-        // $obj = Producto::find($id);
+        // $obj = Producto::findOrFail($id);
         $obj = Producto::findOrFail($id);
         // return response()->json($request);
         // dd();
@@ -91,8 +91,8 @@ class ProductoController extends Controller
             'categoria_id' => 'required|exists:categorias,id',
             'nombre' => 'required',
             'descripcion' => 'required',
-            'valor' => 'required',
-            'situacion' => 'required',
+            'valor' => 'required|numeric|min:0',
+            'situacion' => 'required|string|in:P,F,M',
             'moneda' => 'required',
             'distrito_id' => 'required|exists:ubigeo_peru_districts,id',
         ]);
@@ -117,6 +117,11 @@ class ProductoController extends Controller
         return response()->json($obj);
     }
 
+    public function update(Request $request, $id)
+    {
+        return $this->actualizar($id, $request);
+    }
+
     /**
      * Remove the specified resource from storage.
      *
@@ -125,7 +130,7 @@ class ProductoController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Producto::find($id);
+        $obj = Producto::findOrFail($id);
         if(!empty($obj)){
             $obj->delete();
             return response()->json($obj);

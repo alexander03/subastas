@@ -34,6 +34,10 @@ class CategoriaController extends Controller
      */
     public function store(Request $request)
     {
+        $request->validate([
+            'nombre' => 'required|string|max:255',
+            'descripcion' => 'nullable|string',
+        ]);
         $obj = Categoria::create($request->all());
         if (isset($request['image'])) {
             $obj->clearMediaCollection('images');
@@ -51,7 +55,7 @@ class CategoriaController extends Controller
      */
     public function show($id)
     {
-        $obj = Categoria::find($id);
+        $obj = Categoria::findOrFail($id);
         return new CategoriaResource($obj);
     }
 
@@ -64,7 +68,11 @@ class CategoriaController extends Controller
      */
     public function update($id,Request $request)
     {
-        $obj = Categoria::find($id);
+        $request->validate([
+            'nombre' => 'sometimes|required|string|max:255',
+            'descripcion' => 'nullable|string',
+        ]);
+        $obj = Categoria::findOrFail($id);
         $obj->update($request->all());
         if (isset($request['image'])) {
             $obj->clearMediaCollection('images');
@@ -82,7 +90,7 @@ class CategoriaController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Categoria::find($id);
+        $obj = Categoria::findOrFail($id);
         if(!empty($obj)){
             $obj->delete();
             return response()->json($obj);

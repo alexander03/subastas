@@ -19,8 +19,7 @@ class CodeCheckController extends Controller
         $passwordReset = ResetCodePassword::firstWhere('code', $request->code);
 
         // check if it does not expired: the time is one hour
-        if ($passwordReset->created_at > now()->addHour()) {
-            $passwordReset->delete();
+        if ($passwordReset->isExpire()) {
             return response(['message' => 'Código ya expiró'], 422);
         }
 

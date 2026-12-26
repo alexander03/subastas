@@ -15,15 +15,15 @@ class ResetPasswordController extends Controller
         $passwordReset = ResetCodePassword::firstWhere('code', $request->code);
 
         if ($passwordReset->isExpire()) {
-            return $this->jsonResponse(null, 'Código ha expirado', 422);
+            return response(['message' => 'Código ha expirado'], 422);
         }
 
         $user = User::firstWhere('email', $passwordReset->email);
 
         $user->update($request->only('password'));
 
-        ResetCodePassword::where('email', $request->email)->delete();
-        //$passwordReset->delete();
+        // El código es de un solo uso
+        ResetCodePassword::where('email', $passwordReset->email)->delete();
 
         return response(['Password fue actualizado correctamente'], 200);
     }

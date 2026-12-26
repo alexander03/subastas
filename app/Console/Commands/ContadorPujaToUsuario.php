@@ -3,8 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Models\Bien;
+use App\Models\Proceso;
 use App\Providers\Contador;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class ContadorPujaToUsuario extends Command
 {
@@ -39,26 +41,51 @@ class ContadorPujaToUsuario extends Command
      */
     public function handle()
     {
-        $listaBien = Bien::join('procesos','procesos.id','=','biens.proceso_id')
+        $ids = Bien::join('procesos','procesos.id','=','biens.proceso_id')
                         ->whereNull('procesos.deleted_at')
-                        ->whereNotIn('procesos.modalidad',['A Viva Voz'])
-                        ->where('biens.situacion','like','E')
-                        ->select('biens.*')->get();
-        foreach($listaBien as $k=>$bien){
-            if(!is_null($bien->bid_id) && $bien->bid_id>0){
-                if($bien->segundoactual>0){
-                    $bien->segundoactual = $bien->segundoactual - 1;
-                    $bien->save();
-                    $mensaje = ["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"];
-                    Contador::dispatch($bien,$mensaje);      
-                }else{
+                        ->whereNotIn('procesos.modalidad', Proceso::MODALIDADES_VIVA_VOZ)
+                        ->where('biens.situacion','E')
+                        ->pluck('biens.id');
+        foreach($ids as $id){
+            $avance = DB::transaction(function () use ($id) {
+                $bien = Bien::lockForUpdate()->find($id);
+                if(!$bien || $bien->situacion !== 'E'){
+                    return null;
+                }
+                if(!$bien->bid_id){
+                    if(now()->lt($this->plazoSinPujas($bien))){
+                        return null;
+                    }
                     $bien->situacion='F';
                     $bien->fechafin = date("Y-m-d H:i:s");
                     $bien->save();
-                    $mensaje = ["contador"=>"-3","mensaje"=>"Finalizo subasta"];
-                    Contador::dispatch($bien,$mensaje);      
+                    return [$bien, [["contador"=>"-3","mensaje"=>"Subasta desierta"]]];
                 }
+                $bien->segundoactual = max(0, $bien->segundoactual - 1);
+                $mensajes = [["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"]];
+                if($bien->segundoactual === 0){
+                    $bien->situacion='F';
+                    $bien->fechafin = date("Y-m-d H:i:s");
+                    $mensajes[] = ["contador"=>"-3","mensaje"=>"Finalizo subasta"];
+                }
+                $bien->save();
+                return [$bien, $mensajes];
+            });
+            foreach($avance[1] ?? [] as $mensaje){
+                Contador::dispatch($avance[0], $mensaje);
             }
         }
+    }
+
+    /**
+     * Sin pujas: hasta el fin de la etapa de subasta o, si no la hay, unos minutos.
+     */
+    private function plazoSinPujas(Bien $bien)
+    {
+        $inicio = \Carbon\Carbon::parse($bien->fechainicio);
+        $etapa = optional($bien->proceso)->etapaPorTipo('3');
+        $fin = $etapa ? \Carbon\Carbon::parse($etapa->fechafin) : null;
+
+        return $fin && $fin->gt($inicio) ? $fin : $inicio->addMinutes(config('subasta.minutos_sin_pujas'));
     }
 }

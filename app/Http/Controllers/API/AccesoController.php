@@ -48,7 +48,7 @@ class AccesoController extends Controller
      */
     public function show($id)
     {
-        $obj = Acceso::find($id);
+        $obj = Acceso::findOrFail($id);
         return new AccesoResource($obj);
     }
 
@@ -81,7 +81,7 @@ class AccesoController extends Controller
      */
     public function destroy($id)
     {
-        $obj = Acceso::find($id);
+        $obj = Acceso::findOrFail($id);
         if(!empty($obj)){
             $this->autorizar(request(), $obj->tipousuario_id, $obj->opcionmenu_id);
             $obj->delete();
