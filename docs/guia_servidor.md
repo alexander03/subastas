@@ -146,12 +146,20 @@ cd $NUEVA && sudo chown -R 33:33 storage public/media
 
 ## 8. Encender reloj y cron
 
-Primero se debe **apagar** el contador antiguo y el `schedule:run`:
+Primero se debe **apagar** el contador antiguo y el `schedule:run` **de este proyecto**.
+
+**El crontab es compartido con los demás proyectos.** Solo se comentan las líneas cuya ruta sea la de este (`$VIEJA`); las demás no se tocan y nunca se usa `crontab -r`.
+
+```bash
+crontab -l > ~/crontab.bak               # copia de todo el crontab
+crontab -l | grep -F "$VIEJA"            # las líneas de este proyecto
+sudo crontab -l | grep -F "$VIEJA"       # por si están en el de root
+```
 
 ```bash
 sudo supervisorctl stop subastas-reloj   # nombre según `supervisorctl status`
 sudo supervisorctl status
-crontab -e                               # comentar las líneas de proceso:contador y schedule:run
+crontab -e                               # comentar solo las líneas de este proyecto
 ```
 
 Para que supervisor no lo levante al reiniciar, se comenta también su archivo en `/etc/supervisor/conf.d/` y se ejecuta `sudo supervisorctl reread && sudo supervisorctl update`.
@@ -203,7 +211,7 @@ cd $NUEVA && docker compose down
 sudo rsync -a $NUEVA/storage/ $VIEJA/storage/
 sudo rsync -a $NUEVA/public/media/ $VIEJA/public/media/
 sudo supervisorctl start subastas-reloj
-crontab -e                               # descomentar las líneas
+crontab -e                               # descomentar las líneas de este proyecto
 ```
 
 Si el despliegue automático ya estaba activo: `gh variable set DESPLIEGUE_ACTIVO -R alexander03/subastas --body false`.
