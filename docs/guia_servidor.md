@@ -197,7 +197,7 @@ gh variable set DESPLIEGUE_ACTIVO -R alexander03/subastas --body true
 rm despliegue
 ```
 
-El servidor debe poder hacer `git pull` sin solicitar clave. Desde entonces, cada merge a `main` despliega, sin correr pruebas (los cambios solo de documentación no despliegan). Las migraciones solo se ejecutan al lanzar **Desplegar** a mano con la casilla marcada:
+El servidor debe poder hacer `git pull` sin solicitar clave. Desde entonces, cada merge a `main` corre las pruebas y despliega. Las migraciones solo se ejecutan al lanzar **Desplegar** a mano con la casilla marcada:
 
 ```bash
 gh workflow run desplegar.yml -R alexander03/subastas -f migrar=true

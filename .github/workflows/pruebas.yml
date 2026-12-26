@@ -1,8 +1,8 @@
 name: Pruebas
 
-# Solo a mano (Actions -> Pruebas -> Run workflow): no frenan el despliegue
 on:
-  workflow_dispatch:
+  pull_request:
+  workflow_call:
 
 jobs:
   phpunit:
@@ -10,4 +10,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # La imagen se guarda en la caché de GitHub: las extensiones de PHP solo se
+      # recompilan si cambia el Dockerfile
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: COMPOSER_FLAGS=
+          tags: subastas-dev
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
       - run: sh docker/probar.sh
+        env:
+          CONSTRUIR: --no-build

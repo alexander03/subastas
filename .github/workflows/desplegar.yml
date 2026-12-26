@@ -3,7 +3,6 @@ name: Desplegar
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
     inputs:
       migrar:
@@ -14,7 +13,11 @@ on:
 concurrency: despliegue
 
 jobs:
+  pruebas:
+    uses: ./.github/workflows/pruebas.yml
+
   desplegar:
+    needs: pruebas
     # Apagado hasta crear la variable DESPLIEGUE_ACTIVO=true en el repositorio
     if: vars.DESPLIEGUE_ACTIVO == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
