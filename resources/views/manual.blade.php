@@ -19,7 +19,7 @@
         <li><strong>Inscríbase</strong> al bien de su interés dentro del horario de inscripciones. Fuera de ese horario no es posible inscribirse.</li>
         <li><strong>Suba su voucher de pago.</strong> Es obligatorio: sin este documento no se puede aprobar su inscripción.</li>
         <li><strong>Espere la aprobación</strong> del organizador. Recibirá un correo confirmando la recepción de su inscripción.</li>
-        <li><strong>Ingrese a la subasta</strong> antes de la hora de inicio.</li>
+        <li><strong>Ingrese a la subasta</strong> desde que cierran las inscripciones, con su inscripción aprobada.</li>
         <li><strong>Realice sus pujas.</strong> Al finalizar, la plataforma muestra al ganador.</li>
     </ol>
     <p class="aviso">Una vez iniciada la subasta no se permite el ingreso de nuevos participantes.</p>

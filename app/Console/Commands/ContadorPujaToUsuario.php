@@ -41,6 +41,8 @@ class ContadorPujaToUsuario extends Command
      */
     public function handle()
     {
+        $this->iniciarProgramadas();
+
         $ids = Bien::join('procesos','procesos.id','=','biens.proceso_id')
                         ->whereNull('procesos.deleted_at')
                         ->whereNotIn('procesos.modalidad', Proceso::MODALIDADES_VIVA_VOZ)
@@ -73,6 +75,41 @@ class ContadorPujaToUsuario extends Command
             });
             foreach($avance[1] ?? [] as $mensaje){
                 Contador::dispatch($avance[0], $mensaje);
+            }
+        }
+    }
+
+    /**
+     * Las electrónicas empiezan solas al llegar la hora de inicio de la etapa de subasta.
+     */
+    private function iniciarProgramadas()
+    {
+        $ahora = now();
+        $ids = Bien::join('procesos','procesos.id','=','biens.proceso_id')
+                        ->join('etapas','etapas.proceso_id','=','procesos.id')
+                        ->whereNull('procesos.deleted_at')
+                        ->whereNull('etapas.deleted_at')
+                        ->whereNotIn('procesos.modalidad', Proceso::MODALIDADES_VIVA_VOZ)
+                        ->where('procesos.tiempo','>',0)
+                        ->where('etapas.tipo','3')
+                        ->where('etapas.fechainicio','<=',$ahora)
+                        ->where('etapas.fechafin','>',$ahora)
+                        ->where('biens.situacion','P')
+                        ->pluck('biens.id');
+        foreach($ids as $id){
+            $bien = DB::transaction(function () use ($id) {
+                $bien = Bien::lockForUpdate()->find($id);
+                if(!$bien || $bien->situacion !== 'P'){
+                    return null;
+                }
+                $bien->situacion='E';
+                $bien->fechainicio = date("Y-m-d H:i:s");
+                $bien->segundoactual = $bien->proceso->tiempo;
+                $bien->save();
+                return $bien;
+            });
+            if($bien){
+                Contador::dispatch($bien, ["contador"=>"-1","mensaje"=>"Empezo subasta"]);
             }
         }
     }

@@ -354,6 +354,58 @@ class SubastaTest extends TestCase
         $this->assertSame('F', $bien->fresh()->situacion);
     }
 
+    public function test_la_electronica_empieza_sola_a_su_hora(): void
+    {
+        $bien = $this->bien();
+        $viva = $this->bien('Viva Voz');
+        $etapa = Etapa::where('proceso_id', $bien->proceso_id)->where('tipo', '3');
+        $etapa->update(['fechainicio' => now()->addMinutes(5), 'fechafin' => now()->addMinutes(15)]);
+
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->assertSame('P', $bien->fresh()->situacion);
+
+        $this->travel(6)->minutes();
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->assertSame('E', $bien->fresh()->situacion);
+        $this->assertSame('P', $viva->fresh()->situacion);
+
+        // Sin pujas no corre la cuenta regresiva: dura hasta el fin de la etapa
+        for ($i = 0; $i < 5; $i++) {
+            $this->artisan('proceso:contador')->assertExitCode(0);
+        }
+        $this->assertSame('E', $bien->fresh()->situacion);
+        $this->travel(10)->minutes();
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->assertSame('F', $bien->fresh()->situacion);
+    }
+
+    public function test_la_sala_se_abre_al_cerrar_las_inscripciones_solo_a_aprobados(): void
+    {
+        $bien = $this->bien();
+        Etapa::where('proceso_id', $bien->proceso_id)->where('tipo', '3')
+            ->update(['fechainicio' => now()->addHour(), 'fechafin' => now()->addHours(2)]);
+        $inscripcion = Etapa::create(['proceso_id' => $bien->proceso_id, 'tipo' => '2', 'situacion' => 'P', 'fechainicio' => now()->subDay(), 'fechafin' => now()->addMinutes(10)]);
+        $aprobado = $this->postor($bien);
+        $pendiente = $this->postor($bien, 'P');
+        $puede = function (?User $usuario) use ($bien) {
+            app('auth')->forgetGuards();
+            if ($usuario) {
+                $this->como($usuario);
+            }
+            return $this->getJson("/api/subasta/verificarAcceso?bien_id={$bien->id}")->assertOk()->json('puede_ingresar');
+        };
+
+        $this->assertFalse($puede($aprobado), 'inscripciones abiertas');
+        $inscripcion->update(['fechafin' => now()->subMinute()]);
+        $this->assertTrue($puede($aprobado));
+        $this->assertFalse($puede($pendiente));
+        $this->assertFalse($puede(null));
+        $bien->update(['situacion' => 'E']);
+        $this->assertTrue($puede($aprobado), 'en curso');
+        $bien->update(['situacion' => 'F']);
+        $this->assertFalse($puede($aprobado), 'finalizada');
+    }
+
     public function test_aprobar_avisa_al_participante(): void
     {
         $bien = $this->bien();

@@ -112,13 +112,26 @@ El cambio no ocurre solo por la hora. Pasa de `P` a `E` cuando se llama a `POST 
 { "puede_ingresar": true, "motivo": null }
 ```
 
+Enviar el token del usuario (`Authorization: Bearer`). La ruta sigue siendo pública, pero sin token no se puede saber si está inscrito.
+
+La sala se abre al cerrar las inscripciones (etapa tipo 2), para que los aprobados esperen el inicio. Conviene dejar un intervalo entre el fin de la inscripción y el inicio de la subasta.
+
+| Momento | Inscrito aprobado | Los demás |
+|---|---|---|
+| Inscripciones abiertas | Espera | No entra |
+| Inscripciones cerradas, antes de la subasta | Entra | No entra |
+| Subasta en curso | Entra | No entra |
+| Subasta finalizada | No entra | No entra |
+
 Devuelve `puede_ingresar: false` con su `motivo` cuando:
 
 | Caso | Motivo |
 |---|---|
-| El bien está en `E` | La subasta ya inició. No se permite el ingreso de nuevos participantes. |
 | El bien está en `F` | La subasta ya finalizó. |
-| Ya pasó la hora de inicio (etapa tipo 3) | La hora de inicio de la subasta ya pasó. No se permite el ingreso. |
+| El usuario no tiene inscripción aprobada para el bien, o no envió token | Solo pueden ingresar los participantes con inscripción aprobada. |
+| Las inscripciones no han cerrado y la subasta no ha iniciado | La sala se abre al cerrar las inscripciones. |
+
+Las subastas electrónicas empiezan solas al llegar el inicio de la etapa tipo 3 (lo hace `proceso:reloj`, que debe estar corriendo). Sin pujas duran hasta el fin de esa etapa; desde la primera puja cierran cuando la cuenta regresiva del proceso llega a cero sin una nueva puja.
 
 Sin `bien_id` responde 422. Con un bien inexistente responde 404.
 
@@ -176,7 +189,8 @@ La inscripción siempre queda en `situacion = P` (pendiente). Aunque se envíe `
 
 ## Para el front
 
-- Llamar a `verificarAcceso` antes de entrar a la sala de subasta y mostrar el `motivo` si no puede ingresar.
+- Habilitar el botón de ingreso desde el cierre de inscripciones, no desde el inicio de la subasta.
+- Llamar a `verificarAcceso`, con el token del usuario, antes de entrar a la sala de subasta y mostrar el `motivo` si no puede ingresar.
 - Mostrar el `message` de los errores 422 de la inscripción.
 - Enviar el voucher como `image` (multipart).
 - Mostrar las instrucciones desde `/api/instrucciones` o enlazar `manual_url`.
@@ -193,7 +207,7 @@ Cada proceso tiene 4 etapas (`tipo` 1 a 4). La equivalencia sale del formulario 
 |---|---|---|
 | `1` | (no aparece en el formulario de etapas) | No se usa |
 | `2` | Inscripción | Ventana de inscripciones: `POST /api/inscripcion` solo funciona dentro de ella |
-| `3` | Proceso Subasta | Hora de inicio de la subasta: `verificarAcceso` bloquea el ingreso desde esa hora |
+| `3` | Proceso Subasta | Hora de inicio de la subasta: los inscritos aprobados pueden ingresar antes (desde el cierre de inscripciones) y durante la subasta |
 | `4` | Publicación Ganadores | No se usa |
 
 Si un proceso no tiene etapa tipo `2`, la inscripción no se restringe por horario.
