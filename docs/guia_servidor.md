@@ -69,7 +69,7 @@ La migración de permisos, si está pendiente:
 
 - agrega `es_administrador` y `es_registro` a `tipousuarios`;
 - crea las opciones de permisos y se las da al administrador;
-- **quita al tipo de registro (normalmente el 2) sus accesos de gestión.** Revisa que nadie del personal sea de ese tipo.
+- **quita al tipo de registro (normalmente el 2) sus accesos de gestión.** Se debe verificar que nadie del personal sea de ese tipo.
 
 ```bash
 docker compose run --rm app php artisan migrate --force
