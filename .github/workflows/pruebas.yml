@@ -1,26 +1,41 @@
 name: Pruebas
 
+# Sin Docker para que sea rápido: MySQL ya viene en la máquina de GitHub
 on:
   pull_request:
   workflow_call:
 
 jobs:
   phpunit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: db_subastas_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
     steps:
       - uses: actions/checkout@v4
-      # La imagen se guarda en la caché de GitHub: las extensiones de PHP solo se
-      # recompilan si cambia el Dockerfile
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: shivammathur/setup-php@v2
         with:
-          context: .
-          build-args: COMPOSER_FLAGS=
-          tags: subastas-dev
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - run: sh docker/probar.sh
-        env:
-          CONSTRUIR: --no-build
+          php-version: '8.2' # la misma del Dockerfile
+          coverage: none
+          tools: none
+      - id: vendor
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: vendor-php8.2-${{ hashFiles('composer.lock') }}
+      - if: steps.vendor.outputs.cache-hit != 'true'
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Base de pruebas
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          sudo systemctl start mysql
+          export MYSQL_PWD=root
+          mysql -uroot -e "create database db_subastas_test"
+          php artisan migrate --force
+          mysql -uroot db_subastas_test < ubigeo.sql
+          php artisan db:seed --class=TestSeeder --force
+      - run: vendor/bin/phpunit

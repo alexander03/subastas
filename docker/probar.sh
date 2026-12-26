@@ -8,8 +8,7 @@ export UID_LOCAL="$(id -u)" GID_LOCAL="$(id -g)"
 export APP_PORT=0
 dc="docker compose -p subastas-pruebas -f docker-compose.dev.yml"
 trap '$dc down -v >/dev/null 2>&1' EXIT
-# En GitHub la imagen ya viene construida (CONSTRUIR=--no-build)
-$dc up -d ${CONSTRUIR:---build} --wait app
+$dc up -d --build --wait app
 # .env sin clave (instalación nueva): se usa una temporal solo para las pruebas
 clave="base64:$(head -c 32 /dev/urandom | base64)"
 ejecutar="$dc exec -T -u $UID_LOCAL:$GID_LOCAL -e DB_DATABASE=db_subastas_test"
