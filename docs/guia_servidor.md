@@ -203,17 +203,4 @@ El servidor debe poder hacer `git pull` sin solicitar clave. Desde entonces, cad
 gh workflow run desplegar.yml -R alexander03/subastas -f migrar=true
 ```
 
-## Volver atrás
-
-```bash
-sudo cp ~/apache_subastas.conf.bak $SITIO && sudo systemctl reload apache2
-cd $NUEVA && docker compose down
-sudo rsync -a $NUEVA/storage/ $VIEJA/storage/
-sudo rsync -a $NUEVA/public/media/ $VIEJA/public/media/
-sudo supervisorctl start subastas-reloj
-crontab -e                               # descomentar las líneas de este proyecto
-```
-
-Si el despliegue automático ya estaba activo: `gh variable set DESPLIEGUE_ACTIVO -R alexander03/subastas --body false`.
-
-La base no vuelve sola: restaurar el respaldo borra lo registrado después de hacerlo.
+Para deshacer la migración: [volver_atras.md](volver_atras.md).
