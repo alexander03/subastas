@@ -14,7 +14,7 @@ class AddEmpresaIdToProcesosTable extends Migration
     public function up()
     {
         Schema::table('procesos', function (Blueprint $table) {
-            $table->integer('empresa_id')->after('proceso_id');
+            $table->unsignedBigInteger('empresa_id')->after('proceso_id');
             $table->foreign('empresa_id', 'Procesos_Empresa_id_foreign')->references('id')->on('empresas');
         });
     }

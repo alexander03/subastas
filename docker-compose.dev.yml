@@ -1,0 +1,53 @@
+# Desarrollo y pruebas: trae su propio MySQL, no toca el de tu máquina.
+x-app: &app
+  image: subastas-dev
+  environment:
+    DB_HOST: db
+    DB_PORT: 3306
+    DB_DATABASE: subastas
+    DB_USERNAME: root
+    DB_PASSWORD: secret
+    APACHE_RUN_USER: "#${UID_LOCAL:-1000}"
+    APACHE_RUN_GROUP: "#${GID_LOCAL:-1000}"
+  volumes:
+    - .:/var/www/html
+    - vendor:/var/www/html/vendor
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  app:
+    <<: *app
+    build:
+      context: .
+      args:
+        COMPOSER_FLAGS: ""
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:80"
+
+  reloj:
+    <<: *app
+    command: php artisan proceso:reloj
+    user: "${UID_LOCAL:-1000}:${GID_LOCAL:-1000}"
+    profiles: [reloj]
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: secret
+      MYSQL_DATABASE: subastas
+      TZ: America/Lima
+    volumes:
+      - db:/var/lib/mysql
+      - ./ubigeo.sql:/ubigeo.sql:ro
+      - ./ubigeo.sql:/docker-entrypoint-initdb.d/01-ubigeo.sql:ro
+      - ./docker/crear_base_test.sql:/docker-entrypoint-initdb.d/02-test.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-psecret"] # por TCP: solo responde al terminar la carga inicial
+      interval: 5s
+      retries: 30
+
+volumes:
+  db:
+  vendor:

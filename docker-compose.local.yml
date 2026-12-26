@@ -1,0 +1,21 @@
+# Probar la receta del servidor en tu PC, contra su MySQL y sin cambiar su configuración.
+# docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+x-local: &local
+  environment:
+    DB_HOST: localhost
+    DB_SOCKET: /var/run/mysqld/mysqld.sock
+    DB_DATABASE: ${DB_LOCAL:-db_subastas_docker}
+    MAIL_MAILER: log
+    APACHE_RUN_USER: "#${UID_LOCAL:-1000}"
+    APACHE_RUN_GROUP: "#${GID_LOCAL:-1000}"
+  volumes:
+    - /var/run/mysqld:/var/run/mysqld
+
+services:
+  app: *local
+  reloj:
+    <<: *local
+    user: "${UID_LOCAL:-1000}:${GID_LOCAL:-1000}"
+  cron:
+    <<: *local
+    user: "${UID_LOCAL:-1000}:${GID_LOCAL:-1000}"

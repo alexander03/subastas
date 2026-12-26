@@ -1,0 +1,13 @@
+name: Pruebas
+
+on:
+  pull_request:
+  workflow_call:
+
+jobs:
+  phpunit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh docker/probar.sh

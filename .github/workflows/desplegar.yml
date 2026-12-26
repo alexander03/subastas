@@ -1,0 +1,47 @@
+name: Desplegar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      migrar:
+        description: 'Ejecutar migraciones'
+        type: boolean
+        default: false
+
+concurrency: despliegue
+
+jobs:
+  pruebas:
+    uses: ./.github/workflows/pruebas.yml
+
+  desplegar:
+    needs: pruebas
+    # Apagado hasta crear la variable DESPLIEGUE_ACTIVO=true en el repositorio
+    if: vars.DESPLIEGUE_ACTIVO == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Desplegar por SSH
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          CARPETA: ${{ vars.CARPETA }}
+          MIGRAR: ${{ inputs.migrar }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          envs: CARPETA,MIGRAR
+          command_timeout: 15m
+          script: |
+            set -e
+            cd "$CARPETA"
+            git pull --ff-only origin main
+            docker compose build
+            if [ "$MIGRAR" = "true" ]; then
+              docker compose run --rm app php artisan migrate --force
+            fi
+            docker compose up -d --remove-orphans
+            docker compose exec -T app chown -R www-data:www-data storage public/media
+            docker compose exec -T app php artisan migrate:status
+            docker compose ps
