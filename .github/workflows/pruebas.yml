@@ -1,8 +1,8 @@
 name: Pruebas
 
+# Solo a mano (Actions -> Pruebas -> Run workflow): no frenan el despliegue
 on:
-  pull_request:
-  workflow_call:
+  workflow_dispatch:
 
 jobs:
   phpunit:

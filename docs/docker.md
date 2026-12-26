@@ -18,7 +18,7 @@ Si cambia `composer.lock`: `docker compose -f docker-compose.dev.yml down`, borr
 
 ## Flujo de trabajo
 
-Rama desde `main`, PR, pruebas en verde y merge. Para obligarlo, proteger `main` en GitHub (Settings → Branches).
+Rama desde `main`, PR y merge. Las pruebas **no corren solas**: antes del merge se ejecutan con `sh docker/probar.sh` o desde Actions → Pruebas. Para obligarlo, proteger `main` en GitHub (Settings → Branches).
 
 ## Servidor (todavía sin probar)
 
