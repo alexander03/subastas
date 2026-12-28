@@ -44,7 +44,7 @@ class ProcesoRequest extends FormRequest
             'products.*.id' => 'required|integer|distinct|exists:productos,id' . ($edicion ? '' : ',deleted_at,NULL'),
             'products.*.garantia' => 'required|numeric|min:0',
             'stages' => 'present|array',
-            'stages.*.tipo' => 'required|string|max:1|distinct',
+            'stages.*.tipo' => 'required|integer|between:1,9|distinct', // el front lo envía como número o texto
             'stages.*.fechainicio' => 'required|date',
             'stages.*.fechafin' => 'required|date|after_or_equal:stages.*.fechainicio',
             'stages.*.situacion' => 'required|string|max:1',

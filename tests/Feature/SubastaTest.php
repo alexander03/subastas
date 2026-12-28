@@ -74,6 +74,21 @@ class SubastaTest extends TestCase
         ];
     }
 
+    public function test_el_front_puede_enviar_el_tipo_de_etapa_como_numero()
+    {
+        $datos = $this->datosProceso();
+        $base = $datos['stages'][0];
+        $datos['stages'] = [['tipo' => 1] + $base, ['tipo' => 2] + $base, ['tipo' => '3'] + $base, ['tipo' => 4] + $base];
+        $this->como($this->usuario(true));
+
+        $id = $this->postJson('/api/proceso/store2', ['data' => json_encode($datos)])->assertOk()->json('id');
+        $this->postJson('/api/proceso/update2', ['id' => $id, 'data' => json_encode($datos)])->assertOk();
+        $this->assertSame(4, Etapa::where('proceso_id', $id)->count());
+
+        $datos['stages'][1]['tipo'] = '1';
+        $this->postJson('/api/proceso/update2', ['id' => $id, 'data' => json_encode($datos)])->assertStatus(422);
+    }
+
     private function registrar(array $datos)
     {
         return $this->como($this->usuario(true))->postJson('/api/proceso/store2', ['data' => json_encode($datos)]);

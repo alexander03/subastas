@@ -32,7 +32,7 @@ class EtapaController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'tipo' => 'required|string|max:1',
+            'tipo' => 'required|integer|between:1,9',
             'fechainicio' => 'required|date',
             'fechafin' => 'required|date|after_or_equal:fechainicio',
             'situacion' => 'required|string|max:1',
