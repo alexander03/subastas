@@ -507,4 +507,14 @@ class SubastaTest extends TestCase
         $this->postJson('/api/contacto/guardar', $datos)->assertOk();
         $this->assertSame(['Nuevo mensaje de contacto'], $this->asuntos());
     }
+
+    public function test_el_bien_informa_el_horario_de_su_subasta(): void
+    {
+        $bien = $this->bien();
+        $etapa = Etapa::where('proceso_id', $bien->proceso_id)->where('tipo', '3')->first();
+
+        $r = $this->getJson("/api/bien/{$bien->id}")->assertOk();
+        $r->assertJsonPath('fechafinsubasta', $etapa->fechafin)->assertJsonPath('fechainiciosubasta', $etapa->fechainicio);
+        $this->assertNull($r->json('fechafin'));
+    }
 }
