@@ -4,6 +4,9 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\Bien;
+use Carbon\Carbon;
+use App\Models\Etapa;
+use App\Models\Bid;
 use App\Http\Resources\BienResource;
 use Illuminate\Http\Request;
 use App\Providers\Subasta;
@@ -144,6 +147,53 @@ class BienController extends Controller
             $bien->fechafin = date("Y-m-d H:i:s");
             return ["contador"=>"-3","mensaje"=>"Finalizo subasta"];
         }, "Finalizo subasta");
+    }
+
+    /**
+     * Aplaza la subasta: mueve la etapa de subasta del proceso y devuelve a pendiente
+     * sus bienes en curso. La etapa es de todo el proceso, así que basta una puja
+     * en cualquiera de ellos para rechazarlo.
+     */
+    public function aplazarSubasta(Request $request)
+    {
+        $data = $request->validate([
+            'bien_id' => 'required|integer',
+            'fechainicio' => 'required|date|after:now',
+            'fechafin' => 'required|date|after:fechainicio',
+        ]);
+
+        [$bien, $detenidos] = DB::transaction(function () use ($data) {
+            $bien = Bien::findOrFail($data['bien_id']);
+            abort_if(!$bien->proceso, 422, 'El proceso del bien no existe.');
+            // Se bloquean para que no entre una puja mientras se aplaza
+            $bienes = Bien::where('proceso_id', $bien->proceso_id)->lockForUpdate()->get()->keyBy('id');
+            $bien = $bienes->get($bien->id);
+            abort_if($bien->situacion === 'F', 422, 'Subasta ya finalizada');
+
+            $enCurso = $bienes->where('situacion', 'E');
+            abort_if(Bid::whereIn('bien_id', $enCurso->pluck('id'))->exists(), 422, 'No se puede aplazar: la subasta ya tiene pujas.');
+
+            Etapa::updateOrCreate(
+                ['proceso_id' => $bien->proceso_id, 'tipo' => '3'],
+                ['fechainicio' => Carbon::parse($data['fechainicio']), 'fechafin' => Carbon::parse($data['fechafin']), 'situacion' => 'P']
+            );
+            foreach ($enCurso as $detenido) {
+                $detenido->situacion = 'P';
+                $detenido->segundoactual = null;
+                $detenido->fechainicio = null;
+                $detenido->save();
+            }
+
+            return [$bien->fresh(), $enCurso];
+        });
+
+        // Aviso a las salas que estaban abiertas, por el canal de cada modalidad
+        foreach ($detenidos as $detenido) {
+            $evento = $detenido->proceso->esVivaVoz() ? Subasta::class : Contador::class;
+            $evento::dispatch($detenido, ["contador" => "-2", "mensaje" => "Subasta aplazada"]);
+        }
+
+        return response()->json($bien);
     }
 
     private function exigirEtapaVigente(Bien $bien)
