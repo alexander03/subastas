@@ -163,7 +163,8 @@ class BienController extends Controller
 
     /**
      * Aplaza la subasta: mueve la etapa de subasta del proceso y devuelve a pendiente
-     * sus bienes en curso. La etapa es de todo el proceso: si alguno tiene pujas
+     * sus bienes en curso, y el indicado aunque ya haya finalizado (se reabre).
+     * La etapa es de todo el proceso: si alguno de esos tiene pujas
      * solo se aplaza pidiendo anularlas (anular_pujas).
      */
     public function aplazarSubasta(Request $request)
@@ -181,9 +182,11 @@ class BienController extends Controller
             // Se bloquean para que no entre una puja mientras se aplaza
             $bienes = Bien::where('proceso_id', $bien->proceso_id)->lockForUpdate()->get()->keyBy('id');
             $bien = $bienes->get($bien->id);
-            abort_if($bien->situacion === 'F', 422, 'Subasta ya finalizada');
-
+            // Los demás finalizados del proceso no se tocan
             $enCurso = $bienes->where('situacion', 'E');
+            if ($bien->situacion === 'F') {
+                $enCurso->put($bien->id, $bien);
+            }
             $pujas = Bid::whereIn('bien_id', $enCurso->pluck('id'));
             if (!empty($data['anular_pujas'])) {
                 $pujas->delete();
@@ -200,6 +203,7 @@ class BienController extends Controller
                 $detenido->bid_id = null;
                 $detenido->segundoactual = null;
                 $detenido->fechainicio = null;
+                $detenido->fechafin = null;
                 $detenido->save();
             }
 

@@ -341,6 +341,25 @@ class SubastaTest extends TestCase
         $this->pujar($this->postor($bien), $bien, 100)->assertOk();
     }
 
+    public function test_aplazar_reabre_una_finalizada(): void
+    {
+        $bien = $this->iniciado();
+        $this->pujar($this->postor($bien), $bien, 500)->assertOk();
+        $this->como($this->usuario(true))->postJson('/api/bien/finalizarSubastaManual', ['bien_id' => $bien->id])->assertOk();
+        $fechas = ['bien_id' => $bien->id, 'fechainicio' => now()->addHour()->toDateTimeString(), 'fechafin' => now()->addHours(2)->toDateTimeString()];
+
+        // Tenía ganador: solo se reabre si se pide anular las pujas
+        $this->postJson('/api/bien/aplazarSubasta', $fechas)->assertStatus(422);
+        $this->assertSame('F', $bien->fresh()->situacion);
+        $this->postJson('/api/bien/aplazarSubasta', ['anular_pujas' => true] + $fechas)->assertOk()->assertJsonPath('situacion', 'P');
+        $this->assertNull($bien->fresh()->fechafin);
+        $this->assertNull($bien->fresh()->bid_id);
+
+        $this->travel(61)->minutes();
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->assertSame('E', $bien->fresh()->situacion);
+    }
+
     public function test_no_se_listan_inscripciones_de_procesos_eliminados(): void
     {
         $borrado = $this->bien();
