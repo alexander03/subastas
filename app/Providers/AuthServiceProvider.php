@@ -33,13 +33,27 @@ class AuthServiceProvider extends ServiceProvider
     {
         $this->registerPolicies();
 
-        // Scramble: autenticacion Bearer (Sanctum) para la documentacion de la API
+        // Scramble: autenticacion Bearer (Sanctum) para la documentacion de la API.
+        // Solo admite una extension: otra llamada reemplazaria a esta
         Scramble::extendOpenApi(function (OpenApi $openApi) {
             $openApi->secure(SecurityScheme::http('bearer'));
-        });
 
-        // El proceso con sus bienes y etapas se envía como multipart, con un texto JSON en "data"
-        Scramble::extendOpenApi(function (OpenApi $openApi) {
+            // Ejemplo del login
+            foreach ($openApi->paths as $path) {
+                if (trim($path->path, '/') !== 'login' || !isset($path->operations['post'])) {
+                    continue;
+                }
+
+                $body = new ObjectType();
+                $body->addProperty('email', (new StringType())->format('email')->example('alex_3849@hotmail.com'));
+                $body->addProperty('password', new StringType());
+                $body->setRequired(['email', 'password']);
+
+                $path->operations['post']->requestBodyObject = RequestBodyObject::make()
+                    ->setContent('application/json', Schema::fromType($body));
+            }
+
+            // El proceso con sus bienes y etapas se envía como multipart, con un texto JSON en "data"
             foreach ($openApi->paths as $path) {
                 $ruta = trim($path->path, '/');
                 if (!in_array($ruta, ['proceso/store2', 'proceso/update2'], true) || !isset($path->operations['post'])) {
