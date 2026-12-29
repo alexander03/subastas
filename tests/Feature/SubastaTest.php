@@ -284,6 +284,30 @@ class SubastaTest extends TestCase
         $this->assertEquals(100, $bien->fresh()->bid->amount);
     }
 
+    public function test_aplazar_solo_sin_pujas(): void
+    {
+        $bien = $this->iniciado();
+        $fechas = ['bien_id' => $bien->id, 'fechainicio' => now()->addHour()->toDateTimeString(), 'fechafin' => now()->addHours(2)->toDateTimeString()];
+        $this->como($this->usuario(true));
+
+        $this->postJson('/api/bien/aplazarSubasta', ['fechainicio' => now()->subHour()->toDateTimeString()] + $fechas)->assertStatus(422);
+        $this->postJson('/api/bien/aplazarSubasta', $fechas)->assertOk()->assertJsonPath('situacion', 'P');
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->assertSame('P', $bien->fresh()->situacion);
+
+        // A la nueva hora empieza sola, y con una puja ya no se puede aplazar
+        $this->travel(61)->minutes();
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->assertSame('E', $bien->fresh()->situacion);
+        $this->pujar($this->postor($bien), $bien, 100)->assertOk();
+        $this->como($this->usuario(true))->postJson('/api/bien/aplazarSubasta', [
+            'bien_id' => $bien->id, 'fechainicio' => now()->addHour()->toDateTimeString(), 'fechafin' => now()->addHours(2)->toDateTimeString(),
+        ])->assertStatus(422);
+        $this->assertSame('E', $bien->fresh()->situacion);
+
+        $this->como($this->usuario())->postJson('/api/bien/aplazarSubasta', $fechas)->assertForbidden();
+    }
+
     public function test_no_se_listan_inscripciones_de_procesos_eliminados(): void
     {
         $borrado = $this->bien();

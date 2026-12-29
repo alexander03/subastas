@@ -79,6 +79,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     Route::middleware('permiso:subastas')->group(function () {
         Route::post('bien/empezarSubasta', [BienController::class,'empezarSubasta'])->name('bien.empezarSubasta');
+        Route::post('bien/aplazarSubasta', [BienController::class,'aplazarSubasta'])->name('bien.aplazarSubasta');
         Route::post('bien/empezarSubastaManual', [BienController::class,'empezarSubastaManual'])->name('bien.empezarSubastaManual');
         Route::post('bien/finalizarSubastaManual', [BienController::class,'finalizarSubastaManual'])->name('bien.finalizarSubastaManual');
         Route::post('bien/contadorSubastaManual', [BienController::class,'contadorSubastaManual'])->name('bien.contadorSubastaManual');
