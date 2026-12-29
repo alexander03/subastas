@@ -155,8 +155,8 @@ class BienController extends Controller
 
     /**
      * Aplaza la subasta: mueve la etapa de subasta del proceso y devuelve a pendiente
-     * sus bienes en curso. La etapa es de todo el proceso, así que basta una puja
-     * en cualquiera de ellos para rechazarlo.
+     * sus bienes en curso. La etapa es de todo el proceso: si alguno tiene pujas
+     * solo se aplaza pidiendo anularlas (anular_pujas).
      */
     public function aplazarSubasta(Request $request)
     {
@@ -164,6 +164,7 @@ class BienController extends Controller
             'bien_id' => 'required|integer',
             'fechainicio' => 'required|date|after:now',
             'fechafin' => 'required|date|after:fechainicio',
+            'anular_pujas' => 'nullable|boolean',
         ]);
 
         [$bien, $detenidos] = DB::transaction(function () use ($data) {
@@ -175,7 +176,12 @@ class BienController extends Controller
             abort_if($bien->situacion === 'F', 422, 'Subasta ya finalizada');
 
             $enCurso = $bienes->where('situacion', 'E');
-            abort_if(Bid::whereIn('bien_id', $enCurso->pluck('id'))->exists(), 422, 'No se puede aplazar: la subasta ya tiene pujas.');
+            $pujas = Bid::whereIn('bien_id', $enCurso->pluck('id'));
+            if (!empty($data['anular_pujas'])) {
+                $pujas->delete();
+            } else {
+                abort_if($pujas->exists(), 422, 'No se puede aplazar: la subasta ya tiene pujas.');
+            }
 
             Etapa::updateOrCreate(
                 ['proceso_id' => $bien->proceso_id, 'tipo' => '3'],
@@ -183,6 +189,7 @@ class BienController extends Controller
             );
             foreach ($enCurso as $detenido) {
                 $detenido->situacion = 'P';
+                $detenido->bid_id = null;
                 $detenido->segundoactual = null;
                 $detenido->fechainicio = null;
                 $detenido->save();

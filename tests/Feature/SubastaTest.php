@@ -317,6 +317,30 @@ class SubastaTest extends TestCase
         $this->como($this->usuario())->postJson('/api/bien/aplazarSubasta', $fechas)->assertForbidden();
     }
 
+    public function test_aplazar_anulando_las_pujas(): void
+    {
+        $bien = $this->iniciado();
+        $this->pujar($this->postor($bien), $bien, 500)->assertOk();
+        $this->como($this->usuario(true));
+        $fechas = ['bien_id' => $bien->id, 'fechainicio' => now()->addHour()->toDateTimeString(), 'fechafin' => now()->addHours(2)->toDateTimeString()];
+
+        // Editar el proceso no sirve para mover la hora de una subasta con pujas
+        $datos = $this->datosProceso(['preciobase' => 50]);
+        $datos['stages'][0]['fechafin'] = now()->addDays(3)->toDateTimeString();
+        $this->postJson('/api/proceso/update2', ['id' => $bien->proceso_id, 'data' => json_encode($datos)])->assertStatus(422);
+
+        $this->postJson('/api/bien/aplazarSubasta', $fechas)->assertStatus(422);
+        $this->postJson('/api/bien/aplazarSubasta', ['anular_pujas' => true] + $fechas)->assertOk()->assertJsonPath('situacion', 'P');
+        $this->assertNull($bien->fresh()->bid_id);
+        $this->assertSame(0, Bid::where('bien_id', $bien->id)->count());
+        $this->assertSame(1, Bid::onlyTrashed()->where('bien_id', $bien->id)->count());
+
+        // Al volver a empezar, la puja anulada no fija el monto mínimo
+        $this->travel(61)->minutes();
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->pujar($this->postor($bien), $bien, 100)->assertOk();
+    }
+
     public function test_no_se_listan_inscripciones_de_procesos_eliminados(): void
     {
         $borrado = $this->bien();
