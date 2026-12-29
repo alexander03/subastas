@@ -108,18 +108,27 @@ class ProcesoController extends Controller
         $obj = DB::transaction(function () use ($request, $data) {
             $obj = Proceso::findOrFail($request->input('id'));
             $actuales = Bien::where('proceso_id', $obj->id)->lockForUpdate()->get()->keyBy('producto_id');
-            abort_if($actuales->contains('situacion', 'E'), 422, 'No se puede editar el proceso mientras hay un bien en subasta.');
-
             $pedidos = collect($data->products)->keyBy(fn ($b) => (int) $b->id);
             $quitados = $actuales->reject(fn ($bien, $productoId) => $pedidos->has($productoId));
             abort_if($quitados->contains('situacion', 'F'), 422, 'No se puede quitar un bien que ya fue subastado.');
+            // Con una subasta en curso se puede editar, pero no las reglas con las que se está pujando
+            if ($actuales->contains('situacion', 'E')) {
+                abort_if($quitados->contains('situacion', 'E'), 422, 'No se puede quitar un bien que está en subasta.');
+                foreach (['modalidad', 'tiempo', 'preciobase'] as $campo) {
+                    abort_if(
+                        property_exists($data->process, $campo) && $data->process->$campo != $obj->$campo,
+                        422,
+                        "No se puede cambiar el campo $campo mientras hay un bien en subasta."
+                    );
+                }
+            }
 
             $obj->update((array) $data->process);
             foreach ($pedidos as $productoId => $pedido) {
                 $producto = Producto::find($productoId);
                 $bien = $actuales->get($productoId);
-                // Los bienes ya subastados se conservan como quedaron
-                if (is_null($producto) || optional($bien)->situacion === 'F') {
+                // Los bienes en subasta o ya subastados se conservan como están
+                if (is_null($producto) || in_array(optional($bien)->situacion, ['E', 'F'], true)) {
                     continue;
                 }
                 $valores = ['garantia' => $pedido->garantia, 'valorreferencia' => $producto->valor];
