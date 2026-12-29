@@ -64,7 +64,7 @@ class EmpresaController extends Controller
      * @param  \App\Models\Categoria  $categoria
      * @return \Illuminate\Http\Response
      */
-    public function update($id,Request $request)
+    public function update(string $id,Request $request)
     {
         $obj = Empresa::findOrFail($id);
         // return response()->json($request);

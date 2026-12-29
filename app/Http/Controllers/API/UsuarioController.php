@@ -85,7 +85,7 @@ class UsuarioController extends Controller
      * @param  \App\Models\User  $user
      * @return \Illuminate\Http\Response
      */
-    public function update($id,Request $request)
+    public function update(string $id,Request $request)
     {
         $autor = $request->user();
         abort_unless($autor->esPropioOPuede($id, 'usuario'), 403, 'No tiene permiso para modificar este usuario.');
@@ -104,7 +104,7 @@ class UsuarioController extends Controller
             $this->exigirPoderSobreTipo($autor, $datos['tipousuario_id']);
         }
         $request->validate([
-            'email' => 'sometimes|required|email|max:255|unique:users,email,' . $obj->id,
+            'email' => 'sometimes|required|email|max:255|unique:users,email,' . (int) $id,
             'password' => 'sometimes|required|string',
         ]);
         $obj->update($datos);
