@@ -195,7 +195,8 @@ class SubastaTest extends TestCase
             $this->postJson('/api/bien/empezarSubasta', ['bien_id' => $bien->id])->assertStatus(422);
         }
         $bien->update(['situacion' => 'E']);
-        $this->postJson('/api/proceso/update2', ['id' => $bien->proceso_id, 'data' => json_encode($datos)])->assertStatus(422);
+        $rapido = $this->datosProceso(['tiempo' => 99]);
+        $this->postJson('/api/proceso/update2', ['id' => $bien->proceso_id, 'data' => json_encode($rapido)])->assertStatus(422);
         $this->deleteJson("/api/proceso/{$bien->proceso_id}")->assertStatus(422);
 
         // Finalizado: no se puede quitar del proceso
@@ -240,6 +241,29 @@ class SubastaTest extends TestCase
         $this->deleteJson("/api/proceso/{$bien->proceso_id}")->assertOk();
         $this->assertNull(Bien::find($bien->id));
         $this->assertSame(0, Etapa::where('proceso_id', $bien->proceso_id)->count());
+    }
+
+    public function test_se_puede_editar_en_subasta_sin_cambiar_sus_reglas(): void
+    {
+        $bien = $this->iniciado();
+        $this->como($this->usuario(true));
+        $editar = function (array $proceso, array $extra = []) use ($bien) {
+            $datos = $extra + $this->datosProceso($proceso + ['preciobase' => 50]);
+
+            return $this->postJson('/api/proceso/update2', ['id' => $bien->proceso_id, 'data' => json_encode($datos)]);
+        };
+
+        $editar(['nombre' => 'Editado'], ['products' => [['id' => $bien->producto_id, 'garantia' => 99]]])->assertOk();
+        $this->assertSame('Editado', Proceso::find($bien->proceso_id)->nombre);
+        $this->assertSame('E', $bien->fresh()->situacion);
+        $this->assertEquals(10, $bien->fresh()->garantia);
+
+        foreach (['modalidad' => 'Viva Voz', 'tiempo' => 30, 'preciobase' => 1] as $campo => $valor) {
+            $editar([$campo => $valor])->assertStatus(422);
+        }
+        $otro = Producto::where('id', '!=', $bien->producto_id)->value('id') ?? tap(Producto::find($bien->producto_id)->replicate())->save()->id;
+        $editar([], ['products' => [['id' => $otro, 'garantia' => 10]]])->assertStatus(422);
+        $this->assertNotNull(Bien::find($bien->id));
     }
 
     public function test_no_se_listan_inscripciones_de_procesos_eliminados(): void
