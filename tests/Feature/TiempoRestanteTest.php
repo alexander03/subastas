@@ -33,7 +33,8 @@ class TiempoRestanteTest extends TestCase
         $this->artisan('proceso:contador')->assertExitCode(0); // empieza sola
         $this->artisan('proceso:contador')->assertExitCode(0);
 
-        Event::assertDispatched(Contador::class, fn ($e) => $e->bien->id === $bien->id && $e->mensaje['mensaje'] === 'Conteo subasta' && $e->mensaje['contador'] > 3500);
+        // Sin pujas no hay cuenta regresiva en la sala, pero la API sí dice cuánto falta
+        Event::assertNotDispatched(Contador::class, fn ($e) => $e->bien->id === $bien->id && $e->mensaje['mensaje'] === 'Conteo subasta');
         $this->assertGreaterThan(3500, $this->getJson("/api/bien/{$bien->id}")->assertOk()->json('segundosrestantes'));
     }
 }

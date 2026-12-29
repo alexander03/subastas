@@ -63,7 +63,7 @@ class BienController extends Controller
         $obj->fechainiciosubasta = optional($etapa)->fechainicio;
         $obj->fechafinsubasta = optional($etapa)->fechafin;
         // Cuánto falta para que cierre: null si no ha empezado, o a viva voz sin conteo
-        $obj->segundosrestantes = ['F' => 0, 'E' => optional($obj->proceso)->segundosParaElFin() ?? $obj->segundoactual][$obj->situacion] ?? null;
+        $obj->segundosrestantes = ['F' => 0, 'E' => $obj->bid_id ? $obj->segundoactual : optional($obj->proceso)->segundosParaElFin()][$obj->situacion] ?? null;
         unset($obj->proceso);
         return response()->json($obj);
     }

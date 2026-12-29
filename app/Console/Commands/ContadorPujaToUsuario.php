@@ -56,23 +56,19 @@ class ContadorPujaToUsuario extends Command
                 }
                 if(!$bien->bid_id){
                     if(now()->lt($this->plazoSinPujas($bien))){
-                        // Con hora de fin, la sala recibe la cuenta regresiva aunque nadie haya pujado
-                        $restan = optional($bien->proceso)->segundosParaElFin();
-                        if(is_null($restan)){
-                            return null;
-                        }
-                        $bien->segundoactual = $restan;
-                        $bien->save();
-                        return [$bien, [["contador"=>$restan,"mensaje"=>"Conteo subasta"]]];
+                        return null;
                     }
                     $bien->situacion='F';
                     $bien->fechafin = date("Y-m-d H:i:s");
                     $bien->save();
                     return [$bien, [["contador"=>"-3","mensaje"=>"Subasta desierta"]]];
                 }
-                // Con hora de fin, el contador es lo que falta para ella; sin etapa, el tiempo sin pujas
-                $bien->segundoactual = optional($bien->proceso)->segundosParaElFin()
-                    ?? max(0, $bien->segundoactual - 1);
+                $bien->segundoactual = max(0, $bien->segundoactual - 1);
+                // Nunca pasa de la hora de fin, aunque la última puja acabe de entrar
+                $restan = optional($bien->proceso)->segundosParaElFin();
+                if(!is_null($restan)){
+                    $bien->segundoactual = min($bien->segundoactual, $restan);
+                }
                 $mensajes = [["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"]];
                 if($bien->segundoactual === 0){
                     $bien->situacion='F';
