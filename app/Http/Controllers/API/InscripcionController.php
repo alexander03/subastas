@@ -29,7 +29,8 @@ class InscripcionController extends Controller
             'bien_id' => 'nullable|integer',
             'etapa_id' => 'nullable|integer',
         ]);
-        $list = Inscripcion::orderBy('fecha', 'asc');
+        // Las de procesos o bienes eliminados no se listan
+        $list = Inscripcion::whereHas('bien.proceso')->orderBy('fecha', 'asc');
         if (!$request->user()->tienePermiso('subastas')) {
             $list = $list->where('usuario_id', $request->user()->id);
         }
@@ -50,7 +51,8 @@ class InscripcionController extends Controller
         $request->validate([
             'usuario_id' => 'nullable|integer',
         ]);
-        $list = Inscripcion::orderBy('fecha', 'asc');
+        // Las de procesos o bienes eliminados no se listan
+        $list = Inscripcion::whereHas('bien.proceso')->orderBy('fecha', 'asc');
         if (!$request->user()->tienePermiso('subastas')) {
             abort_if($request->filled('usuario_id') && (int) $request->input('usuario_id') !== (int) $request->user()->id, 403, 'No puede ver las inscripciones de otro usuario.');
             $list = $list->where('usuario_id', $request->user()->id);

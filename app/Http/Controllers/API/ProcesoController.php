@@ -7,6 +7,7 @@ use App\Models\Proceso;
 use App\Models\Bien;
 use App\Models\Producto;
 use App\Models\Etapa;
+use App\Models\Inscripcion;
 use App\Http\Requests\ProcesoRequest;
 use App\Http\Resources\ProcesoResource;
 use App\Models\Bases;
@@ -158,6 +159,7 @@ class ProcesoController extends Controller
         DB::transaction(function () use ($obj) {
             $bienes = Bien::where('proceso_id', $obj->id)->lockForUpdate()->get();
             abort_if($bienes->contains('situacion', 'E'), 422, 'No se puede borrar un proceso con un bien en subasta.');
+            Inscripcion::whereIn('bien_id', $bienes->pluck('id'))->delete();
             $bienes->each->delete();
             Etapa::where('proceso_id', $obj->id)->delete();
             $obj->delete();

@@ -242,6 +242,28 @@ class SubastaTest extends TestCase
         $this->assertSame(0, Etapa::where('proceso_id', $bien->proceso_id)->count());
     }
 
+    public function test_no_se_listan_inscripciones_de_procesos_eliminados(): void
+    {
+        $borrado = $this->bien();
+        $antiguo = $this->bien();
+        $vigente = $this->bien();
+        $usuario = $this->postor($borrado);
+        foreach ([$antiguo, $vigente] as $bien) {
+            Inscripcion::where('usuario_id', $usuario->id)->first()->replicate()->fill(['bien_id' => $bien->id])->save();
+        }
+
+        $this->como($this->usuario(true))->deleteJson("/api/proceso/{$borrado->proceso_id}")->assertOk();
+        $this->assertSame(0, Inscripcion::where('bien_id', $borrado->id)->count());
+        // Borrado antes de este cambio: la inscripción sigue en la base, pero no sale
+        $antiguo->proceso->delete();
+
+        $this->como($usuario);
+        foreach (['inscripcionesByUser' => null, 'inscripcion' => 'data'] as $uri => $clave) {
+            $lista = $this->getJson("/api/$uri")->assertOk()->json();
+            $this->assertSame([$vigente->id], array_column($lista['data'] ?? $lista, 'bien_id'), $uri);
+        }
+    }
+
     public function test_los_pdf_salen_con_bienes_sin_pujas_y_bienes_quitados(): void
     {
         $sinPujas = $this->iniciado();
