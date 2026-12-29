@@ -63,12 +63,9 @@ class ContadorPujaToUsuario extends Command
                     $bien->save();
                     return [$bien, [["contador"=>"-3","mensaje"=>"Subasta desierta"]]];
                 }
-                $bien->segundoactual = max(0, $bien->segundoactual - 1);
-                // Cierra a la hora de fin aunque la última puja acabe de entrar
-                $restan = optional($bien->proceso)->segundosParaElFin();
-                if(!is_null($restan)){
-                    $bien->segundoactual = min($bien->segundoactual, $restan);
-                }
+                // Con hora de fin, el contador es lo que falta para ella; sin etapa, el tiempo sin pujas
+                $bien->segundoactual = optional($bien->proceso)->segundosParaElFin()
+                    ?? max(0, $bien->segundoactual - 1);
                 $mensajes = [["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"]];
                 if($bien->segundoactual === 0){
                     $bien->situacion='F';

@@ -64,10 +64,7 @@ class BidController extends Controller
             $bid = Bid::create($data);
             //guardo la ultima puja (la más alta) al bien
             $bien->bid_id = $bid->id;
-            $bien->segundoactual = $bien->proceso->esVivaVoz() ? null : $bien->proceso->tiempo;
-            if (!is_null($restan)) {
-                $bien->segundoactual = min($bien->segundoactual, $restan);
-            }
+            $bien->segundoactual = $bien->proceso->esVivaVoz() ? null : ($restan ?? $bien->proceso->tiempo);
             $bien->save();
 
             return [$bid, $bien];

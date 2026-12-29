@@ -175,6 +175,10 @@ class SubastaTest extends TestCase
             if ($modalidad === 'Viva Voz') {
                 $this->como($this->usuario(true))->postJson('/api/bien/contadorSubastaManual', ['bien_id' => $bien->id])->assertOk();
             }
+            // La electrónica cierra a su hora de fin; la viva voz, con su conteo
+            if ($modalidad === 'Electrónica') {
+                $this->travel(2)->days();
+            }
             for ($i = 0; $i < 3; $i++) {
                 $this->artisan($comando)->assertExitCode(0);
             }
@@ -276,6 +280,11 @@ class SubastaTest extends TestCase
 
         $this->pujar($postor, $bien, 100)->assertOk();
         $this->assertLessThanOrEqual(30, $bien->fresh()->segundoactual);
+
+        // Pasar los segundos sin pujas no la cierra antes de la hora
+        Proceso::find($bien->proceso_id)->update(['tiempo' => 1]);
+        $this->artisan('proceso:reloj', ['--segundos' => 3])->assertExitCode(0);
+        $this->assertSame('E', $bien->fresh()->situacion);
 
         $this->travel(31)->seconds();
         $this->pujar($postor, $bien, 200)->assertStatus(422);
@@ -453,6 +462,7 @@ class SubastaTest extends TestCase
     {
         $bien = $this->iniciado();
         $this->pujar($this->postor($bien), $bien, 100)->assertOk();
+        $this->travel(2)->days();
         $this->artisan('proceso:reloj', ['--segundos' => 2])->assertExitCode(0);
         $this->assertSame('F', $bien->fresh()->situacion);
     }
