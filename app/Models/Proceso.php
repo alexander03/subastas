@@ -71,6 +71,20 @@ class Proceso extends Model implements HasMedia
     }
 
     /**
+     * Segundos que faltan para el fin de la etapa de subasta: ninguna puja la
+     * alarga más allá. Null si es a viva voz o no hay etapa que respetar.
+     */
+    public function segundosParaElFin(): ?int
+    {
+        $etapa = $this->etapaPorTipo('3');
+        if ($this->esVivaVoz() || !$etapa || !config('subasta.respetar_fechas_etapa')) {
+            return null;
+        }
+
+        return max(0, now()->diffInSeconds(\Carbon\Carbon::parse($etapa->fechafin), false));
+    }
+
+    /**
      * Estado de la ventana de inscripción: abierta, no_iniciada o cerrada.
      * Si el proceso no tiene etapa de inscripción no se restringe.
      */

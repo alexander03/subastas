@@ -266,6 +266,24 @@ class SubastaTest extends TestCase
         $this->assertNotNull(Bien::find($bien->id));
     }
 
+    public function test_una_puja_al_final_no_alarga_la_subasta(): void
+    {
+        $bien = $this->bien();
+        Proceso::find($bien->proceso_id)->update(['tiempo' => 120]);
+        Etapa::where('proceso_id', $bien->proceso_id)->where('tipo', '3')->update(['fechafin' => now()->addSeconds(30)]);
+        $this->como($this->usuario(true))->postJson('/api/bien/empezarSubasta', ['bien_id' => $bien->id])->assertOk();
+        $postor = $this->postor($bien);
+
+        $this->pujar($postor, $bien, 100)->assertOk();
+        $this->assertLessThanOrEqual(30, $bien->fresh()->segundoactual);
+
+        $this->travel(31)->seconds();
+        $this->pujar($postor, $bien, 200)->assertStatus(422);
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->assertSame('F', $bien->fresh()->situacion);
+        $this->assertEquals(100, $bien->fresh()->bid->amount);
+    }
+
     public function test_no_se_listan_inscripciones_de_procesos_eliminados(): void
     {
         $borrado = $this->bien();

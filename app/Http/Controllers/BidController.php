@@ -41,6 +41,9 @@ class BidController extends Controller
             abort_if(!$bien || !$bien->proceso, 404, 'El bien indicado no existe.');
             abort_if($bien->situacion === 'P', 422, 'Subasta aun no empieza');
             abort_if($bien->situacion !== 'E', 422, 'Subasta finalizada');
+            // Pasada la hora ya no entran pujas, aunque el reloj aún no la haya cerrado
+            $restan = $bien->proceso->segundosParaElFin();
+            abort_if($restan === 0, 422, 'Subasta finalizada');
 
             $inscrito = Inscripcion::where('bien_id', $bien->id)
                 ->where('usuario_id', $data['user_id'])
@@ -62,6 +65,9 @@ class BidController extends Controller
             //guardo la ultima puja (la más alta) al bien
             $bien->bid_id = $bid->id;
             $bien->segundoactual = $bien->proceso->esVivaVoz() ? null : $bien->proceso->tiempo;
+            if (!is_null($restan)) {
+                $bien->segundoactual = min($bien->segundoactual, $restan);
+            }
             $bien->save();
 
             return [$bid, $bien];

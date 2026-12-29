@@ -64,6 +64,11 @@ class ContadorPujaToUsuario extends Command
                     return [$bien, [["contador"=>"-3","mensaje"=>"Subasta desierta"]]];
                 }
                 $bien->segundoactual = max(0, $bien->segundoactual - 1);
+                // Cierra a la hora de fin aunque la última puja acabe de entrar
+                $restan = optional($bien->proceso)->segundosParaElFin();
+                if(!is_null($restan)){
+                    $bien->segundoactual = min($bien->segundoactual, $restan);
+                }
                 $mensajes = [["contador"=>$bien->segundoactual,"mensaje"=>"Conteo subasta"]];
                 if($bien->segundoactual === 0){
                     $bien->situacion='F';
