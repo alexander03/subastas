@@ -281,10 +281,6 @@ class SubastaTest extends TestCase
         $this->pujar($postor, $bien, 100)->assertOk();
         $this->assertLessThanOrEqual(30, $bien->fresh()->segundoactual);
 
-        // Pasar los segundos sin pujas no la cierra antes de la hora
-        Proceso::find($bien->proceso_id)->update(['tiempo' => 1]);
-        $this->artisan('proceso:reloj', ['--segundos' => 3])->assertExitCode(0);
-        $this->assertSame('E', $bien->fresh()->situacion);
 
         $this->travel(31)->seconds();
         $this->pujar($postor, $bien, 200)->assertStatus(422);
@@ -358,6 +354,19 @@ class SubastaTest extends TestCase
         $this->travel(61)->minutes();
         $this->artisan('proceso:contador')->assertExitCode(0);
         $this->assertSame('E', $bien->fresh()->situacion);
+    }
+
+    public function test_tras_una_puja_cuenta_el_tiempo_del_proceso_y_cierra(): void
+    {
+        $bien = $this->iniciado();
+        Proceso::find($bien->proceso_id)->update(['tiempo' => 120]);
+        $this->pujar($this->postor($bien), $bien, 100)->assertOk();
+        $this->assertEquals(120, $bien->fresh()->segundoactual);
+
+        // Sin otra puja, al acabarse finaliza aunque falte mucho para la hora de fin
+        $bien->fresh()->update(['segundoactual' => 1]);
+        $this->artisan('proceso:contador')->assertExitCode(0);
+        $this->assertSame('F', $bien->fresh()->situacion);
     }
 
     public function test_no_se_listan_inscripciones_de_procesos_eliminados(): void

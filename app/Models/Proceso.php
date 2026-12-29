@@ -71,8 +71,8 @@ class Proceso extends Model implements HasMedia
     }
 
     /**
-     * Segundos que faltan para el fin de la etapa de subasta: hasta entonces dura
-     * la electrónica, sin importar cuándo fue la última puja. Null si es a viva voz o no hay etapa que respetar.
+     * Segundos que faltan para el fin de la etapa de subasta: ninguna puja la
+     * alarga más allá. Null si es a viva voz o no hay etapa que respetar.
      */
     public function segundosParaElFin(): ?int
     {
