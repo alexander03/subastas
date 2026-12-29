@@ -7,6 +7,7 @@ use App\Http\Resources\DepartamentoResource;
 use App\Http\Resources\DistritoResource;
 use App\Models\User;
 use App\Models\Tipousuario;
+use App\Http\Requests\RegistroUsuarioRequest;
 use Illuminate\Http\Request;
 use App\Http\Resources\UsuarioResource;
 
@@ -44,40 +45,21 @@ class UsuarioController extends Controller
         return $datos;
     }
 
-    private function reglasRegistro()
-    {
-        return [
-            'nombres' => 'required|string|max:255',
-            'apellidopaterno' => 'required|string|max:255',
-            'apellidomaterno' => 'required|string|max:255',
-            'dni' => 'required|max:20',
-            'telefono' => 'required|max:20',
-            'direccion' => 'required|string|max:255',
-            'distrito_id' => 'required|exists:ubigeo_peru_districts,id',
-            'fechanacimiento' => 'nullable|date',
-            'email' => 'required|email|max:255|unique:users,email',
-            'password' => 'required|string',
-            'tipousuario_id' => 'nullable|integer|exists:tipousuarios,id,deleted_at,NULL',
-        ];
-    }
-
     /**
      * Store a newly created resource in storage.
      *
      * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\Response
      */
-    public function store(Request $request)
+    public function store(RegistroUsuarioRequest $request)
     {
-        $request->validate($this->reglasRegistro());
         $obj = User::create($this->datosRegistro($request));
         $obj = new UsuarioResource($obj);
         return response()->json($obj);
     }
 
-    public function store2(Request $request)
+    public function store2(RegistroUsuarioRequest $request)
     {
-        $request->validate($this->reglasRegistro());
         $obj = User::create($this->datosRegistro($request));
         $obj = new UsuarioResource($obj);
         return response()->json($obj);

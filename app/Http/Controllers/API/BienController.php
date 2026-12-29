@@ -115,6 +115,8 @@ class BienController extends Controller
     }
 
     public function empezarSubasta(Request $request){
+        $request->validate(['bien_id' => 'required|integer']);
+
         return $this->cambiarSubasta($request, 'P', Contador::class, function (Bien $bien) {
             abort_if($bien->proceso->esVivaVoz(), 422, 'Este proceso es a viva voz: use el inicio manual.');
             abort_if(!$bien->proceso->tiempo, 422, 'El proceso no tiene tiempo configurado.');
@@ -127,6 +129,8 @@ class BienController extends Controller
     }
 
     public function empezarSubastaManual(Request $request){
+        $request->validate(['bien_id' => 'required|integer']);
+
         return $this->cambiarSubasta($request, 'P', Subasta::class, function (Bien $bien) {
             abort_unless($bien->proceso->esVivaVoz(), 422, 'Este proceso es electrónico: use el inicio automático.');
             $this->exigirEtapaVigente($bien);
@@ -138,6 +142,8 @@ class BienController extends Controller
     }
 
     public function contadorSubastaManual(Request $request){
+        $request->validate(['bien_id' => 'required|integer']);
+
         return $this->cambiarSubasta($request, 'E', Subasta::class, function (Bien $bien) {
             abort_if(!$bien->proceso->tiempo, 422, 'El proceso no tiene tiempo configurado.');
             $bien->segundoactual = $bien->proceso->tiempo;
@@ -146,6 +152,8 @@ class BienController extends Controller
     }
 
     public function finalizarSubastaManual(Request $request){
+        $request->validate(['bien_id' => 'required|integer']);
+
         return $this->cambiarSubasta($request, 'E', Subasta::class, function (Bien $bien) {
             $bien->situacion='F';
             $bien->fechafin = date("Y-m-d H:i:s");
@@ -222,9 +230,7 @@ class BienController extends Controller
      */
     private function cambiarSubasta(Request $request, $desde, $evento, callable $cambio, $respuesta)
     {
-        $data = $request->validate([
-            'bien_id' => 'required|integer',
-        ]);
+        $data = $request->only('bien_id');
 
         [$bien, $mensaje] = DB::transaction(function () use ($data, $desde, $cambio) {
             $bien = Bien::lockForUpdate()->findOrFail($data['bien_id']);

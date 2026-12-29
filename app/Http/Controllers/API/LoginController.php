@@ -16,7 +16,11 @@ class LoginController extends Controller
 {
     public function login(Request $request)
     {
-        $this->validateLogin($request);
+        // Las reglas van aquí para que la documentación muestre el body
+        $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|string',
+        ]);
         if(Auth::attempt($request->only('email','password'))){
             //$data = Auth::login($request->user(), true);
             $user = $request->user();
@@ -36,14 +40,6 @@ class LoginController extends Controller
         }
         
         return response()->json('Unauthenticated', 401);
-    }
-
-    public function validateLogin(Request $request)
-    {
-        return $request->validate([
-            'email' => 'required|email',
-            'password' => 'required'
-        ]);
     }
 
     public function logout(Request $request)
