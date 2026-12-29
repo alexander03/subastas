@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use App\Models\Proceso;
 use App\Models\Bien;
+use App\Models\Bid;
 use App\Models\Producto;
 use App\Models\Etapa;
 use App\Models\Inscripcion;
@@ -119,6 +120,20 @@ class ProcesoController extends Controller
                         property_exists($data->process, $campo) && $data->process->$campo != $obj->$campo,
                         422,
                         "No se puede cambiar el campo $campo mientras hay un bien en subasta."
+                    );
+                }
+            }
+
+            // Con pujas, la hora solo se cambia aplazando: ahí se decide qué pasa con ellas
+            if (Bid::whereIn('bien_id', $actuales->where('situacion', 'E')->pluck('id'))->exists()) {
+                $etapa = $obj->etapaPorTipo('3');
+                $minuto = fn ($fecha) => \Carbon\Carbon::parse($fecha)->format('Y-m-d H:i');
+                foreach ($data->stages as $nueva) {
+                    abort_if(
+                        (string) $nueva->tipo === '3' && $etapa
+                            && ($minuto($nueva->fechainicio) !== $minuto($etapa->fechainicio) || $minuto($nueva->fechafin) !== $minuto($etapa->fechafin)),
+                        422,
+                        'No se puede cambiar la hora de una subasta con pujas. Use la opción de aplazar.'
                     );
                 }
             }
