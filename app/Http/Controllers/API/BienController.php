@@ -58,6 +58,10 @@ class BienController extends Controller
     {
         $obj = Bien::with('proceso')->findOrFail($id);
         $obj->descripcionProceso = optional($obj->proceso)->descripcion;
+        // Horario programado; fechainicio y fechafin del bien son cuando de verdad empezó y cerró
+        $etapa = optional($obj->proceso)->etapaPorTipo('3');
+        $obj->fechainiciosubasta = optional($etapa)->fechainicio;
+        $obj->fechafinsubasta = optional($etapa)->fechafin;
         unset($obj->proceso);
         return response()->json($obj);
     }
